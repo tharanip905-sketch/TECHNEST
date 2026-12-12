@@ -74,15 +74,19 @@ function buildAdminOrderHtml(order: Record<string, any>): string {
       <h2 style="font-size:15px; color:#38bdf8; margin:18px 0 8px;">3. Project Preferences</h2>
       <p style="margin:4px 0; font-size:13px;"><strong>Expected Budget:</strong> ${escapeHtml(order.expected_budget || 'Not specified')}</p>
       <p style="margin:4px 0; font-size:13px;"><strong>Preferred Completion Date:</strong> ${escapeHtml(order.preferred_completion_date || 'Flexible')}</p>
-      <p style="margin:4px 0; font-size:13px; white-space:pre-wrap;"><strong>Additional Requirements:</strong> ${escapeHtml(order.additional_requirements || 'None')}</p>
+      <p style="margin:4px 0; font-size:13px; white-space:pre-wrap;"><strong>Additional Notes:</strong> ${escapeHtml(order.additional_requirements || 'None')}</p>
 
       ${
         files.length > 0
           ? `<h2 style="font-size:15px; color:#38bdf8; margin:18px 0 8px;">4. Uploaded Files</h2><ul style="margin:4px 0 8px 18px; font-size:13px;">${files
-              .map(
-                (f: any) =>
-                  `<li><a href="${escapeHtml(f.url)}" style="color:#00e5ff;">${escapeHtml(f.name)}</a></li>`
-              )
+              .map((f: any) => {
+                const fileUrl = /^https?:\/\//i.test(String(f?.url || '').trim())
+                  ? String(f.url).trim()
+                  : '';
+                return fileUrl
+                  ? `<li><a href="${escapeHtml(fileUrl)}" style="color:#00e5ff; text-decoration:underline;">${escapeHtml(f?.name || fileUrl)}</a></li>`
+                  : `<li>${escapeHtml(f?.name || 'Attachment')}</li>`;
+              })
               .join('')}</ul>`
           : ''
       }
@@ -90,21 +94,50 @@ function buildAdminOrderHtml(order: Record<string, any>): string {
   `;
 }
 
+function buildCustomerConfirmationText(order: Record<string, any>): string {
+  const projectLabel = order.project_title
+    ? `${order.selected_project} — ${order.project_title}`
+    : order.selected_project;
+
+  return [
+    `Hello ${order.customer_name},`,
+    '',
+    'Thank you for choosing TECHNEST!',
+    '',
+    'Your project order has been successfully received.',
+    '',
+    `Order ID: ${order.order_code}`,
+    `Project: ${projectLabel}`,
+    '',
+    'Our team will review your requirements and contact you soon.',
+    '',
+    'Thank you,',
+    'TECHNEST – INNOVATE NOW',
+  ].join('\n');
+}
+
 function buildCustomerConfirmationHtml(order: Record<string, any>): string {
+  const projectLabel = order.project_title
+    ? `${order.selected_project} — ${order.project_title}`
+    : order.selected_project;
+
   return `
     <div style="font-family: 'Segoe UI', Arial, sans-serif; background:#020409; color:#f1f5f9; padding:28px; max-width:640px; margin:0 auto; border:1px solid #00e5ff33; border-radius:14px;">
       <h1 style="margin:0 0 8px; font-size:22px; color:#00e5ff; letter-spacing:2px;">TECHNEST — INNOVATE NOW</h1>
-      <p style="margin:0 0 18px; font-size:14px; color:#c084fc;">Thank You for Choosing TECHNEST! 💙</p>
+      <p style="margin:0 0 18px; font-size:14px; color:#c084fc;">Thank You for Choosing TECHNEST!</p>
 
       <p style="font-size:14px; line-height:1.6;">Hello <strong>${escapeHtml(order.customer_name)}</strong>,</p>
-      <p style="font-size:14px; line-height:1.6;">Your project order has been received successfully and confirmed in our system. Our team will review your requirements and contact you shortly.</p>
+      <p style="font-size:14px; line-height:1.6;">Thank you for choosing TECHNEST!</p>
+      <p style="font-size:14px; line-height:1.6;">Your project order has been successfully received.</p>
 
       <div style="background:#081226; border:1px solid #00e5ff44; padding:18px; border-radius:10px; margin:18px 0;">
         <p style="margin:5px 0; font-size:13px;"><strong>Order ID:</strong> <span style="color:#00e5ff; font-family:monospace;">${escapeHtml(order.order_code)}</span></p>
-        <p style="margin:5px 0; font-size:13px;"><strong>Project Name:</strong> ${escapeHtml(order.selected_project)} — ${escapeHtml(order.project_title)}</p>
-        <p style="margin:5px 0; font-size:13px;"><strong>Order Status:</strong> <span style="color:#38bdf8;">${escapeHtml(order.order_status)}</span></p>
+        <p style="margin:5px 0; font-size:13px;"><strong>Project:</strong> ${escapeHtml(projectLabel)}</p>
         <p style="margin:5px 0; font-size:13px;"><strong>Submitted At:</strong> ${escapeHtml(order.created_at)}</p>
       </div>
+
+      <p style="font-size:14px; line-height:1.6;">Our team will review your requirements and contact you soon.</p>
+      <p style="font-size:14px; line-height:1.6; margin-bottom:0;">Thank you,<br/><strong>TECHNEST – INNOVATE NOW</strong></p>
 
       <div style="border-top:1px solid #1e293b; padding-top:14px; margin-top:20px; font-size:12px; color:#94a3b8;">
         <p style="margin:4px 0;"><strong>TECHNEST Contact Information:</strong></p>
@@ -145,6 +178,7 @@ async function sendViaResend({
   replyTo,
   subject,
   html,
+  text,
 }: {
   apiKey: string;
   from: string;
@@ -152,6 +186,7 @@ async function sendViaResend({
   replyTo?: string;
   subject: string;
   html: string;
+  text?: string;
 }) {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -165,11 +200,12 @@ async function sendViaResend({
       reply_to: replyTo,
       subject,
       html,
+      ...(text ? { text } : {}),
     }),
   });
 
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  if (!res.ok || !data?.id) {
     throw new Error(data?.message || data?.error || `Email provider HTTP ${res.status}`);
   }
   return data;
@@ -323,7 +359,7 @@ serve(async (req) => {
         from: fromEmail,
         to: OFFICIAL_RECIPIENT_EMAILS,
         replyTo: order.customer_email,
-        subject: `New Project Order (${order.order_code}) – TECHNEST`,
+        subject: 'NEW PROJECT ORDER RECEIVED – TECHNEST',
         html: buildAdminOrderHtml(order),
       });
     } catch (err) {
@@ -337,8 +373,9 @@ serve(async (req) => {
         from: fromEmail,
         to: [order.customer_email],
         replyTo: OFFICIAL_RECIPIENT_EMAILS[0],
-        subject: `TECHNEST – Project Order Confirmation (${order.order_code})`,
+        subject: 'Your Project Order Has Been Received – TECHNEST',
         html: buildCustomerConfirmationHtml(order),
+        text: buildCustomerConfirmationText(order),
       });
     } catch (err) {
       customerEmailStatus = 'failed';

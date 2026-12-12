@@ -218,7 +218,9 @@ export default function ProjectOrderSuccessCard({ receipt, onReset }) {
             <span>
               {receipt.customerEmailStatus === 'sent'
                 ? `Sent to ${receipt.customerEmail}`
-                : 'Email pending configuration'}
+                : receipt.customerEmailStatus === 'failed'
+                  ? 'Delivery failed (admin notified)'
+                  : 'Pending email delivery'}
             </span>
           </span>
         </div>

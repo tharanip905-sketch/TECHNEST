@@ -153,8 +153,8 @@ async function triggerOrderEmailNotification(
 
     if (error) {
       return {
-        adminEmailStatus: 'pending',
-        customerEmailStatus: 'pending',
+        adminEmailStatus: 'failed',
+        customerEmailStatus: 'failed',
         reason: error.message || 'Email notification service is unreachable or not deployed yet.',
       };
     }

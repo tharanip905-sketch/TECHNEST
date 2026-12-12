@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Database,
   FileText,
   Info,
   Loader2,
@@ -22,7 +21,6 @@ import {
   mapIncomingToOrderProject,
 } from '../config/orderOptions';
 import { submitProjectOrder } from '../services/dataService';
-import { isSupabaseConfigured } from '../lib/supabase';
 import {
   generateOrderCode,
   validateOrderFile,
@@ -284,17 +282,6 @@ export default function ProjectOrderForm() {
             })}
           </div>
         </div>
-
-        {!isSupabaseConfigured && (
-          <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-100">
-            <Database className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-            <p>
-              Backend database is not configured yet (`VITE_SUPABASE_URL` /
-              `VITE_SUPABASE_ANON_KEY` in `.env` plus `supabase/schema.sql`). Project orders
-              require the live Supabase backend.
-            </p>
-          </div>
-        )}
 
         {submitError && (
           <div
