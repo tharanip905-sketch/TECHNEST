@@ -85,3 +85,17 @@ All AI voice/assistant features route through `supabase/functions/ai-gateway/ind
    # and/or for OpenAI text, DALL-E 3 images, and Cloud TTS:
    supabase secrets set OPENAI_API_KEY=your_openai_api_key
    ```
+
+## Vercel Deployment
+
+`vercel.json` configures Vercel for this Vite SPA:
+- **Framework Preset**: `vite`
+- **Install Command**: `npm install`
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- **Root Directory**: `.` (repository root)
+- **SPA Rewrite**: All routes rewrite to `/index.html` so direct URLs and page refreshes on `/projects`, `/services`, `/order-project`, `/contact`, etc. work without 404 errors.
+
+Configure these Environment Variables in **Vercel → Project → Settings → Environment Variables**:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_ANON_KEY`
