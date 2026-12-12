@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ArrowRight, SkipForward } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/siteConfig';
-import TechSceneCanvas from './three/TechSceneCanvas';
+
+const TechSceneCanvas = lazy(() => import('./three/TechSceneCanvas'));
 
 export default function WelcomeIntro({ onComplete }) {
   const prefersReducedMotion = useReducedMotion();
@@ -66,11 +67,13 @@ export default function WelcomeIntro({ onComplete }) {
           transition={{ duration: 1.4 }}
           className="pointer-events-none absolute inset-0"
         >
-          <TechSceneCanvas
-            showOrbitalCore={false}
-            particleCountDesktop={220}
-            particleCountMobile={90}
-          />
+          <Suspense fallback={null}>
+            <TechSceneCanvas
+              showOrbitalCore={false}
+              particleCountDesktop={220}
+              particleCountMobile={90}
+            />
+          </Suspense>
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(0,119,255,0.14)_0%,rgba(0,229,255,0.05)_28%,transparent_65%)]" />
         </motion.div>
 

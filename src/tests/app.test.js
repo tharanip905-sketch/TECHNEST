@@ -18,6 +18,7 @@ import {
   mapIncomingToOrderProject,
 } from '../config/orderOptions';
 import { filterProjects, filterPosters } from '../utils/filtering';
+import { getSeoMetaForPath } from '../utils/seo';
 import {
   validateOrderStep,
   validateOrderForm,
@@ -198,5 +199,16 @@ describe('TECHNEST Platform & Project Order Suite', () => {
     expect(html).toContain('Your order confirmation has been queued for your email.');
     expect(html).toContain('Back to Home');
     expect(html).toContain('TN-ORD-20261212-AB12');
+  });
+
+  it('marks public routes indexable and keeps admin/account routes noindex', () => {
+    expect(getSeoMetaForPath('/').robots).toBe('index, follow');
+    expect(getSeoMetaForPath('/projects').robots).toBe('index, follow');
+    expect(getSeoMetaForPath('/services').robots).toBe('index, follow');
+    expect(getSeoMetaForPath('/order-project').robots).toBe('index, follow');
+    expect(getSeoMetaForPath('/admin/login').robots).toBe('noindex, nofollow');
+    expect(getSeoMetaForPath('/admin/dashboard').robots).toBe('noindex, nofollow');
+    expect(getSeoMetaForPath('/dashboard').robots).toBe('noindex, nofollow');
+    expect(getSeoMetaForPath('/login').robots).toBe('noindex, nofollow');
   });
 });

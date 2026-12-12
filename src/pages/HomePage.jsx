@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -19,7 +19,7 @@ import {
 import { BRAND_CONFIG, SERVICES_LIST } from '../config/siteConfig';
 import { OFFICIAL_CONTACT, buildMailtoHref } from '../config/contactConfig';
 import { fetchProjects } from '../services/dataService';
-import TechSceneCanvas from '../components/three/TechSceneCanvas';
+const TechSceneCanvas = lazy(() => import('../components/three/TechSceneCanvas'));
 import RevealSection from '../components/RevealSection';
 import TiltCard from '../components/TiltCard';
 import StatusBadge from '../components/StatusBadge';
@@ -78,7 +78,9 @@ export default function HomePage() {
     <div className="relative">
       {/* HERO SECTION */}
       <section className="relative flex min-h-[88vh] items-center overflow-hidden border-b border-cyan-500/15 bg-[#020409] py-16 sm:py-24">
-        <TechSceneCanvas showOrbitalCore particleCountDesktop={260} particleCountMobile={100} />
+        <Suspense fallback={null}>
+          <TechSceneCanvas showOrbitalCore particleCountDesktop={260} particleCountMobile={100} />
+        </Suspense>
 
         {/* Subtle cyber grid & blue ambient lines */}
         <div
