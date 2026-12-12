@@ -1,0 +1,134 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #020409;
+    color: #f1f5f9;
+    scroll-behavior: smooth;
+  }
+
+  html.light {
+    background-color: #f0f6ff;
+    color: #0f172a;
+  }
+
+  body {
+    background-color: #020409;
+    background-image:
+      radial-gradient(circle at 18% 12%, rgba(0, 119, 255, 0.14), transparent 36%),
+      radial-gradient(circle at 82% 24%, rgba(0, 229, 255, 0.1), transparent 34%),
+      radial-gradient(circle at 50% 85%, rgba(0, 119, 255, 0.08), transparent 45%);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  html.light body {
+    background-color: #f0f6ff;
+    color: #0f172a;
+    background-image:
+      radial-gradient(circle at 18% 12%, rgba(0, 119, 255, 0.09), transparent 36%),
+      radial-gradient(circle at 82% 24%, rgba(0, 229, 255, 0.08), transparent 34%);
+  }
+}
+
+@layer components {
+  .glass-panel {
+    @apply bg-[#070d1b]/75 backdrop-blur-xl border border-cyan-400/20 shadow-[0_8px_32px_rgba(0,0,0,0.55)];
+  }
+
+  .technest-logo-frame {
+    background-color: #000000 !important;
+  }
+
+  html.light .glass-panel {
+    @apply bg-white/90 border-sky-200 shadow-[0_8px_28px_rgba(15,23,42,0.08)] text-slate-900;
+  }
+
+  html.light .glass-panel h1,
+  html.light .glass-panel h2,
+  html.light .glass-panel h3,
+  html.light .glass-panel h4 {
+    @apply text-slate-900;
+  }
+
+  html.light .glass-panel p,
+  html.light .glass-panel span,
+  html.light .glass-panel label {
+    color: inherit;
+  }
+
+  html.light .text-white {
+    color: #0f172a;
+  }
+
+  html.light .text-slate-300,
+  html.light .text-slate-400 {
+    color: #334155;
+  }
+
+  html.light .bg-\[\#020409\],
+  html.light .bg-\[\#02050c\],
+  html.light .bg-\[\#030712\]\/80,
+  html.light .bg-\[\#030713\]\/75 {
+    background-color: #f8fbff;
+    color: #0f172a;
+  }
+
+  html.light .bg-\[\#040914\],
+  html.light .bg-\[\#040914\]\/85,
+  html.light .bg-\[\#040914\]\/90,
+  html.light .bg-\[\#040a16\]\/85,
+  html.light .bg-\[\#040a16\]\/90,
+  html.light .bg-\[\#050b18\],
+  html.light .bg-\[\#030814\]\/90 {
+    background-color: #eef5ff;
+    color: #0f172a;
+  }
+
+  .glass-panel-hover {
+    @apply glass-panel transition-all duration-300 hover:border-cyan-400/50 hover:shadow-neon;
+  }
+
+  .neon-button {
+    @apply relative inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0077ff] to-[#00e5ff] px-6 py-3 font-heading text-sm font-semibold tracking-wider text-slate-950 shadow-neon transition-all duration-300 hover:scale-[1.02] hover:shadow-neon-strong focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 focus:ring-offset-[#020409] disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .neon-outline-button {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-400/40 bg-[#081226]/70 px-5 py-2.5 font-heading text-sm font-semibold tracking-wide text-cyan-200 transition-all duration-300 hover:border-cyan-300 hover:bg-cyan-500/15 hover:text-white hover:shadow-neon focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 focus:ring-offset-[#020409];
+  }
+
+  html.light .neon-outline-button {
+    @apply border-sky-400 bg-sky-50 text-sky-900 hover:bg-sky-100 hover:text-sky-950;
+  }
+
+  .input-futuristic {
+    @apply w-full rounded-xl border border-cyan-500/25 bg-[#050a16]/90 px-4 py-3 text-sm text-slate-100 placeholder-slate-500 transition-colors focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400;
+  }
+
+  html.light .input-futuristic {
+    @apply border-sky-300 bg-white text-slate-900 placeholder-slate-400;
+  }
+}
+
+@keyframes pulse-beam {
+  0%, 100% {
+    opacity: 0.25;
+    transform: translateX(-12%);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translateX(12%);
+  }
+}
+
+.animate-pulse-beam {
+  animation: pulse-beam 6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-beam {
+    animation: none;
+  }
+}
