@@ -101,6 +101,7 @@ export default function Footer() {
             <ul className="space-y-2.5 text-sm">
               {[
                 { label: 'Our Services', to: '/services' },
+                { label: 'AI Studio', to: '/ai-studio' },
                 { label: 'Order Your Project', to: '/order-project' },
                 { label: 'User Dashboard', to: '/dashboard' },
                 { label: 'Contact Us', to: '/contact' },

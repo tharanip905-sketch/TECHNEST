@@ -20,6 +20,7 @@ const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'));
 const WebsitesPage = lazy(() => import('./pages/WebsitesPage'));
 const PostersPage = lazy(() => import('./pages/PostersPage'));
 const ServicesPage = lazy(() => import('./pages/ServicesPage'));
+const AiStudioPage = lazy(() => import('./pages/AiStudioPage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
 const UserDashboardPage = lazy(() => import('./pages/UserDashboardPage'));
 const OrderProjectPage = lazy(() => import('./pages/OrderProjectPage'));
@@ -90,6 +91,7 @@ function AppShell() {
                 <Route path="/websites" element={<WebsitesPage />} />
                 <Route path="/posters" element={<PostersPage />} />
                 <Route path="/services" element={<ServicesPage />} />
+                <Route path="/ai-studio" element={<AiStudioPage />} />
                 <Route path="/order-project" element={<OrderProjectPage />} />
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/login" element={<AuthPage defaultMode="login" />} />

@@ -439,14 +439,24 @@ export const INITIAL_PROJECTS = [
     short_description:
       'A smart attendance management system for schools and colleges to manage student attendance, track daily records, monitor absentees and generate attendance reports.',
     full_description:
-      'A smart attendance management system for schools and colleges to manage student attendance, track daily records, monitor absentees and generate attendance reports.',
+      'Designed as a centralized academic operations platform for departments, faculty, and administrators to mark session attendance, flag low-attendance thresholds early, track absentee trends, and export structured reports without spreadsheet errors.',
     category: 'Custom Software',
     status: 'Demo Project',
-    technologies: ['React', 'PostgreSQL', 'Reporting'],
+    technologies: ['React', 'PostgreSQL', 'Role-Based Auth', 'Automated Reporting'],
     thumbnail_url: '/images/projects/software.svg',
     demo_url: '',
     github_url: '',
     featured: true,
+    isCaseStudy: true,
+    previewKind: 'attendance',
+    architectureSummary:
+      'Modular React dashboard connected to relational PostgreSQL tables for batches, daily sessions, absentee alerts, and exportable academic reports.',
+    features: [
+      'One-click daily present/absent marking by class and subject',
+      'Absentee monitoring and percentage threshold visibility',
+      'Staff and student role views with attendance summaries',
+      'Printable and exportable monthly attendance ledgers',
+    ],
     sort_order: 25,
   },
   {
@@ -575,14 +585,24 @@ export const INITIAL_PROJECTS = [
     short_description:
       'A modern, responsive product pricing card interface featuring attractive pricing plans, product details, feature comparisons and mobile-friendly layouts.',
     full_description:
-      'A modern, responsive product pricing card interface featuring attractive pricing plans, product details, feature comparisons and mobile-friendly layouts.',
+      'Engineered to make SaaS, product, and digital service plans effortless to compare across smartphones, tablets, and wide desktop viewports with clear hierarchy, accessible contrast, and conversion-focused action states.',
     category: 'Web Development',
     status: 'Demo Project',
-    technologies: ['HTML', 'Tailwind CSS', 'Responsive UI'],
+    technologies: ['HTML', 'Tailwind CSS', 'React', 'Responsive UI'],
     thumbnail_url: '/images/projects/webdev.svg',
     demo_url: '',
     github_url: '',
-    featured: false,
+    featured: true,
+    isCaseStudy: true,
+    previewKind: 'pricing',
+    architectureSummary:
+      'Fluid CSS Grid card system with semantic comparison lists, highlighted recommended plan framing, and accessible keyboard focus states.',
+    features: [
+      'Multi-tier plan comparison grid adapting cleanly across breakpoints',
+      'Clear feature inclusion matrix with concise visual hierarchy',
+      'High-contrast dark and light theme surface calibration',
+      'Lightweight zero-bloat CSS transitions and focus states',
+    ],
     sort_order: 33,
   },
   {
@@ -592,14 +612,24 @@ export const INITIAL_PROJECTS = [
     short_description:
       'A digital agriculture platform concept designed to connect farmers, buyers and agricultural service providers, helping improve communication and access to agricultural opportunities.',
     full_description:
-      'A digital agriculture platform concept designed to connect farmers, buyers and agricultural service providers, helping improve communication and access to agricultural opportunities.',
+      'Agri Linkage explores how regional farmers, wholesale produce buyers, and agricultural logistics or advisory services can coordinate listings, crop availability, and market inquiries through an accessible web and mobile-friendly interface.',
     category: 'Agriculture Technology',
     status: 'Concept',
-    technologies: ['Concept Architecture'],
+    technologies: ['React', 'PostgreSQL Concept', 'Multilingual UI Architecture'],
     thumbnail_url: '/images/projects/agriculture.svg',
     demo_url: '',
     github_url: '',
-    featured: false,
+    featured: true,
+    isCaseStudy: true,
+    previewKind: 'agri',
+    architectureSummary:
+      'Two-sided agricultural marketplace concept connecting producer crop listings, regional buyer demand, and logistics coordination.',
+    features: [
+      'Structured farmer produce listings with quantity and harvest windows',
+      'Direct buyer-to-grower inquiry workflow without middleman friction',
+      'Service provider directory for storage, transport, and agronomy',
+      'Mobile-first typography and clear regional language readiness',
+    ],
     sort_order: 34,
   },
   {
@@ -609,15 +639,52 @@ export const INITIAL_PROJECTS = [
     short_description:
       'A bakery billing and management solution to manage product prices, customer bills, daily sales, orders and billing records efficiently.',
     full_description:
-      'A bakery billing and management solution to manage product prices, customer bills, daily sales, orders and billing records efficiently.',
+      'Built for fast counter checkout and daily bakery operations—combining quick item pricing, instant cart/invoice totals, custom cake or advance order logging, and structured daily sales summaries.',
     category: 'Custom Software',
     status: 'Demo Project',
-    technologies: ['React', 'Billing Ledger', 'PostgreSQL'],
+    technologies: ['React', 'Tailwind CSS', 'Billing Ledger', 'PostgreSQL'],
     thumbnail_url: '/images/projects/software.svg',
     demo_url: '',
     github_url: '',
-    featured: false,
+    featured: true,
+    isCaseStudy: true,
+    previewKind: 'bakery',
+    architectureSummary:
+      'Fast counter POS interface paired with persistent daily ledger tables, item price management, and printable bill generation.',
+    features: [
+      'Fast item catalog lookup with unit price and quantity controls',
+      'Instant bill subtotal, tax calculation, and invoice generation',
+      'Custom cake & advance customer order tracking ledger',
+      'Daily sales totals and historical billing record filtering',
+    ],
     sort_order: 35,
+  },
+  {
+    id: 'proj-36',
+    slug: 'ai-voice-assistant',
+    title: 'AI Voice Assistant',
+    short_description:
+      'A multilingual AI assistant supporting English, Tamil, and Tanglish with Web Speech voice recognition, text chat fallback, and secure server-side LLM routing.',
+    full_description:
+      'Built directly into the TECHNEST platform to guide visitors through services, answer technical scoping questions, and convert conversational intent into structured project requirements via a server-side Supabase Edge Function gateway.',
+    category: 'AI & Smart Systems',
+    status: 'Prototype',
+    technologies: ['React', 'Web Speech API', 'Supabase Edge Functions', 'Gemini / OpenAI Gateway'],
+    thumbnail_url: '/images/projects/dashboard.svg',
+    demo_url: '',
+    github_url: '',
+    featured: true,
+    isCaseStudy: true,
+    previewKind: 'voice',
+    architectureSummary:
+      'Client Web Speech STT/TTS bridge communicating over HTTPS with a rate-limited Deno Edge Function (`ai-gateway`) that keeps all LLM keys strictly server-side.',
+    features: [
+      'Supports English, Tamil, and Tanglish conversational input',
+      'Real-time voice input with instant speech interruption & text fallback',
+      'Server-side LLM gateway with per-minute rate limiting and usage logging',
+      'Honest credential checks and direct handoff to Project Requirement Form',
+    ],
+    sort_order: 36,
   },
 ];
 

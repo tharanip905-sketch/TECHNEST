@@ -20,7 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { BRAND_CONFIG } from '../../config/siteConfig';
 import { OFFICIAL_CONTACT, buildMailtoHref } from '../../config/contactConfig';
 import {
-  fetchProjects,
+  fetchAdminProjects,
   fetchWebsites,
   fetchPosters,
   fetchProjectOrders,
@@ -86,7 +86,7 @@ export default function AdminDashboardPage() {
     try {
       const [pRes, wRes, poRes, ordData, uData, logData, fileData, contentData] =
         await Promise.all([
-          fetchProjects(),
+          fetchAdminProjects(),
           fetchWebsites(),
           fetchPosters(),
           fetchProjectOrders(),

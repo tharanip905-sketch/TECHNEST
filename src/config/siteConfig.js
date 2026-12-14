@@ -6,10 +6,73 @@ export const BRAND_CONFIG = {
   concept: OFFICIAL_CONTACT.concept,
   introHeadline: 'WELCOME TO TECHNEST',
   introSubheadline: 'INNOVATE NOW. CREATE THE FUTURE.',
-  heroHeadline: 'INNOVATE. CREATE. INSPIRE.',
+  heroHeadline: 'Engineering Digital Systems That Scale.',
   // Official uploaded logo stored unmodified in /public/images/technest-logo.jpg
   logoPath: '/images/technest-logo.jpg',
 };
+
+export const CORE_SERVICES_HIGHLIGHT = [
+  {
+    id: 'core-website-dev',
+    serviceTitle: 'Website Development',
+    title: 'Website Development',
+    eyebrow: 'Web Engineering',
+    illustration: 'web-platform',
+    summary:
+      'High-speed corporate, startup, and product websites engineered with semantic React architecture, responsive grids, and search-ready structure.',
+    capabilities: ['SEO-Ready Structure', 'Multi-Device Ergonomics', 'Clean Component Systems'],
+  },
+  {
+    id: 'core-software-dev',
+    serviceTitle: 'Custom Software Development',
+    title: 'Software Development',
+    eyebrow: 'Systems Architecture',
+    illustration: 'software-erp',
+    summary:
+      'Structured operational software including attendance, billing, inventory, and institutional management portals backed by relational schemas.',
+    capabilities: ['Role-Based Access', 'PostgreSQL Data Modeling', 'Reporting & Exports'],
+  },
+  {
+    id: 'core-ai-solutions',
+    serviceTitle: 'AI Integration Services',
+    title: 'AI Solutions',
+    eyebrow: 'Applied AI',
+    illustration: 'ai-pipeline',
+    summary:
+      'Server-side LLM assistants, multilingual voice interfaces, and automated project estimation workflows with strict API key isolation.',
+    capabilities: ['Voice & Chat Pipelines', 'Serverless Edge Gateways', 'Usage & Rate Controls'],
+  },
+  {
+    id: 'core-ui-ux',
+    serviceTitle: 'UI/UX Design',
+    title: 'UI/UX Design',
+    eyebrow: 'Product Design',
+    illustration: 'design-system',
+    summary:
+      'Structured wireframes, enterprise design systems, interactive prototypes, and accessible user flows crafted for visual clarity.',
+    capabilities: ['Component Tokens', 'Interactive Prototypes', 'WCAG Contrast Standards'],
+  },
+  {
+    id: 'core-business-apps',
+    serviceTitle: 'Custom Software Development',
+    title: 'Custom Business Applications',
+    eyebrow: 'Workflow Automation',
+    illustration: 'business-crm',
+    summary:
+      'Tailored internal tools, POS billing systems, and multi-step client intake workflows designed around exact business rules.',
+    capabilities: ['Custom Order Workflows', 'Automated Notifications', 'Admin Operations Hub'],
+  },
+  {
+    id: 'core-responsive-web',
+    serviceTitle: 'Website Development',
+    title: 'Responsive Web Applications',
+    eyebrow: 'Cross-Device UI',
+    illustration: 'responsive-grid',
+    summary:
+      'Single-page web applications calibrated seamlessly across mobile phones, tablets, laptops, and high-DPI desktop monitors.',
+    capabilities: ['Touch-First Controls', 'Code-Split Performance', 'Graceful Error Recovery'],
+  },
+];
 
 export { OFFICIAL_CONTACT };
 

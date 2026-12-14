@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ExternalLink, Github, Info, PhoneCall } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Github, Info, Layers, PhoneCall } from 'lucide-react';
 import { fetchProjectBySlug } from '../services/dataService';
 import StatusBadge from '../components/StatusBadge';
 import PlaceholderVisual from '../components/PlaceholderVisual';
+import CaseStudyPreview from '../components/CaseStudyPreview';
 import WhatsAppQuickButtons from '../components/WhatsAppQuickButtons';
 
 export default function ProjectDetailPage() {
@@ -67,8 +68,10 @@ export default function ProjectDetailPage() {
         <span>Back to Project Gallery</span>
       </Link>
 
-      <div className="glass-panel mt-6 overflow-hidden rounded-3xl">
-        {project.thumbnail_url ? (
+      <div className="enterprise-surface mt-6 overflow-hidden rounded-3xl">
+        {project.previewKind ? (
+          <CaseStudyPreview project={project} />
+        ) : project.thumbnail_url ? (
           <img
             src={project.thumbnail_url}
             alt={project.title}
@@ -85,7 +88,7 @@ export default function ProjectDetailPage() {
 
         <div className="p-6 sm:p-10">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-cyan-400">
+            <span className="font-mono text-xs uppercase tracking-[0.2em] text-sky-400">
               {project.category}
             </span>
             <StatusBadge status={project.status} />
@@ -98,6 +101,37 @@ export default function ProjectDetailPage() {
           <p className="mt-4 text-base leading-relaxed text-slate-300">
             {project.full_description || project.short_description}
           </p>
+
+          {project.architectureSummary && (
+            <div className="mt-6 rounded-2xl border border-slate-800 bg-[#040914] p-5">
+              <p className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-sky-400">
+                <Layers className="h-4 w-4" />
+                <span>System Architecture</span>
+              </p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                {project.architectureSummary}
+              </p>
+            </div>
+          )}
+
+          {Array.isArray(project.features) && project.features.length > 0 && (
+            <div className="mt-6">
+              <h2 className="font-heading text-sm font-semibold uppercase tracking-wider text-sky-300">
+                Main Features
+              </h2>
+              <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+                {project.features.map((feat) => (
+                  <li
+                    key={feat}
+                    className="flex items-start gap-2.5 rounded-xl border border-slate-800/90 bg-[#040914] p-3.5 text-sm text-slate-200"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {project.status !== 'Completed' && (
             <div className="mt-6 flex items-start gap-3 rounded-2xl border border-cyan-500/25 bg-cyan-500/10 p-4 text-sm text-cyan-100">

@@ -30,11 +30,21 @@ export function slugify(text) {
 }
 
 // ----------------------------------------------------------------------------
-// Public Catalog Reads
+// Public Catalog Reads (Local Case Studies & Starter Catalog on Public Pages)
 // ----------------------------------------------------------------------------
 export async function fetchProjects() {
+  return { data: INITIAL_PROJECTS, source: 'local-catalog', error: null };
+}
+
+export async function fetchProjectBySlug(slug) {
+  const found = INITIAL_PROJECTS.find((p) => p.slug === slug) || null;
+  return { data: found, source: 'local-catalog', error: null };
+}
+
+// Optional Admin-only Projects table read (handles missing public.projects cleanly)
+export async function fetchAdminProjects() {
   if (!isSupabaseConfigured || !supabase) {
-    return { data: INITIAL_PROJECTS, source: 'local-catalog', error: null };
+    return { data: [], source: 'local-catalog', error: null };
   }
 
   const { data, error } = await supabase
@@ -44,30 +54,10 @@ export async function fetchProjects() {
     .order('created_at', { ascending: false });
 
   if (error) {
-    return { data: INITIAL_PROJECTS, source: 'fallback-on-error', error: error.message };
+    return { data: [], source: 'schema-unavailable', error: error.message };
   }
 
   return { data: data || [], source: 'supabase', error: null };
-}
-
-export async function fetchProjectBySlug(slug) {
-  if (!isSupabaseConfigured || !supabase) {
-    const found = INITIAL_PROJECTS.find((p) => p.slug === slug) || null;
-    return { data: found, source: 'local-catalog', error: null };
-  }
-
-  const { data, error } = await supabase
-    .from('projects')
-    .select('*')
-    .eq('slug', slug)
-    .maybeSingle();
-
-  if (error) {
-    const fallback = INITIAL_PROJECTS.find((p) => p.slug === slug) || null;
-    return { data: fallback, source: 'fallback-on-error', error: error.message };
-  }
-
-  return { data, source: 'supabase', error: null };
 }
 
 export async function fetchWebsites() {

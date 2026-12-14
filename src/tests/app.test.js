@@ -29,10 +29,10 @@ import {
 } from '../utils/validation';
 
 describe('TECHNEST Platform & Project Order Suite', () => {
-  it('includes 35 projects across all required categories including all 8 custom software systems and 3 newest projects', () => {
-    expect(INITIAL_PROJECTS).toHaveLength(35);
+  it('includes 36 local catalog projects including all 8 custom software systems and 5 featured case studies', () => {
+    expect(INITIAL_PROJECTS).toHaveLength(36);
 
-    const requiredSystemsAndNew = [
+    const requiredSystemsAndCaseStudies = [
       'Student Attendance Management System',
       'Student Management System',
       'Employee Management System',
@@ -44,11 +44,15 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       'Responsive Product Pricing Cards',
       'Agri Linkage',
       'Bakery Billing System',
+      'AI Voice Assistant',
     ];
     const titles = INITIAL_PROJECTS.map((p) => p.title);
-    for (const name of requiredSystemsAndNew) {
+    for (const name of requiredSystemsAndCaseStudies) {
       expect(titles).toContain(name);
     }
+
+    const featuredCaseStudies = INITIAL_PROJECTS.filter((p) => p.isCaseStudy);
+    expect(featuredCaseStudies).toHaveLength(5);
 
     for (const project of INITIAL_PROJECTS) {
       expect(['Completed', 'Prototype', 'Concept', 'Demo Project']).toContain(project.status);
@@ -205,6 +209,7 @@ describe('TECHNEST Platform & Project Order Suite', () => {
     expect(getSeoMetaForPath('/').robots).toBe('index, follow');
     expect(getSeoMetaForPath('/projects').robots).toBe('index, follow');
     expect(getSeoMetaForPath('/services').robots).toBe('index, follow');
+    expect(getSeoMetaForPath('/ai-studio').robots).toBe('index, follow');
     expect(getSeoMetaForPath('/order-project').robots).toBe('index, follow');
     expect(getSeoMetaForPath('/admin/login').robots).toBe('noindex, nofollow');
     expect(getSeoMetaForPath('/admin/dashboard').robots).toBe('noindex, nofollow');

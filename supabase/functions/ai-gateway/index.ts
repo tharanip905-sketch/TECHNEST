@@ -36,20 +36,33 @@ function estimateCostUsd(model: string, promptTokens: number, completionTokens: 
 }
 
 function buildSystemInstruction(payload: Record<string, any>): string {
-  const { language = 'English' } = payload;
+  const { language = 'English', toolId = '' } = payload;
 
   const langInstruction =
     language === 'Tamil'
       ? 'Respond naturally in clear Tamil script (தமிழ்).'
       : language === 'Tanglish'
         ? 'Respond naturally in conversational Tanglish (Tamil written in English/Latin letters mixed naturally with English tech terms).'
-        : 'Respond naturally in concise, friendly English.';
-  return [
-    'You are the TECHNEST AI Voice & Service Assistant.',
-    TECHNEST_KNOWLEDGE_CONTEXT,
-    langInstruction,
-    'Keep spoken responses concise (2-5 clear sentences) unless asked for detailed steps. If the user describes a project requirement, summarize it clearly and encourage submitting it on the Enquiry page or connecting via WhatsApp.',
-  ].join('\n\n');
+        : 'Respond naturally in concise, clear English.';
+
+  const roleMap: Record<string, string> = {
+    'ai-project-assistant':
+      'You are the TECHNEST AI Project Assistant. Convert the client idea into structured functional requirements, user roles, recommended tech stack, and acceptance criteria.',
+    'ai-website-builder':
+      'You are the TECHNEST AI Website Planner. Produce a clear page-by-page sitemap, homepage section breakdown, responsive UX priorities, and conversion CTAs.',
+    'ai-design-assistant':
+      'You are the TECHNEST AI Design Assistant. Recommend realistic enterprise typography hierarchy, dark/navy + electric-blue palette tokens, layout spacing, and WCAG accessibility guidelines.',
+    'ai-project-planner':
+      'You are the TECHNEST AI Project Estimator. Provide a phased engineering breakdown, sprint milestones, integration risks, and approximate timeline drivers. Never quote fixed dollar/INR prices—explain TECHNEST issues formal quotations after review.',
+    'ai-chat-assistant':
+      'You are the TECHNEST AI Client Support Assistant. Answer service, workflow, hosting, maintenance, and project onboarding questions accurately.',
+  };
+
+  const rolePrompt =
+    roleMap[String(toolId)] ||
+    'You are the TECHNEST AI Voice & Service Assistant. Keep spoken responses concise (2-5 clear sentences) unless asked for detailed steps. If the user describes a project requirement, summarize it clearly and encourage submitting it on the Project Requirement Form (/order-project) or connecting via WhatsApp.';
+
+  return [rolePrompt, TECHNEST_KNOWLEDGE_CONTEXT, langInstruction].join('\n\n');
 }
 
 async function callGeminiText(apiKey: string, systemInstruction: string, messages: any[]) {

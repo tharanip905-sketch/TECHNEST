@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   ORDER_BUDGET_OPTIONS,
+  ORDER_DESIGN_PREFERENCES,
   ORDER_FEATURE_OPTIONS,
   ORDER_PROJECT_OPTIONS,
   ORDER_STEPS,
@@ -39,6 +40,7 @@ function createInitialOrderValues(preselectedProject = '', refTitle = '') {
     project_title: refTitle,
     project_description: '',
     required_features: ['Responsive Mobile & Desktop Layout'],
+    design_preference: ORDER_DESIGN_PREFERENCES[0],
     preferred_tech: '',
     reference_link: '',
     expected_budget: '',
@@ -179,8 +181,18 @@ export default function ProjectOrderForm() {
     }
 
     try {
+      const mergedAdditional = [
+        formValues.design_preference ? `Design Preference: ${formValues.design_preference}` : '',
+        (formValues.additional_requirements || '').trim(),
+      ]
+        .filter(Boolean)
+        .join('\n');
+
       const result = await submitProjectOrder(
-        formValues,
+        {
+          ...formValues,
+          additional_requirements: mergedAdditional,
+        },
         attachedFiles,
         pendingOrderCodeRef.current
       );
@@ -468,6 +480,24 @@ export default function ProjectOrderForm() {
               </div>
             </div>
 
+            <div>
+              <label htmlFor="design_preference" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Design Preference <span className="text-slate-500">(UI Aesthetic)</span>
+              </label>
+              <select
+                id="design_preference"
+                value={formValues.design_preference}
+                onChange={(e) => handleFieldChange('design_preference', e.target.value)}
+                className="input-futuristic"
+              >
+                {ORDER_DESIGN_PREFERENCES.map((pref) => (
+                  <option key={pref} value={pref} className="bg-[#050a16]">
+                    {pref}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="preferred_tech" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-300">
@@ -668,6 +698,11 @@ export default function ProjectOrderForm() {
                 <p className="mt-2 whitespace-pre-wrap text-slate-200">
                   {formValues.project_description}
                 </p>
+                {formValues.design_preference && (
+                  <p className="mt-2 text-slate-300">
+                    <strong>Design Preference:</strong> {formValues.design_preference}
+                  </p>
+                )}
                 <p className="mt-2 text-slate-300">
                   <strong>Features:</strong>{' '}
                   {formValues.required_features.join(', ') || 'None selected'}

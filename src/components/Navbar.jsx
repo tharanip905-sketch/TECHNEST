@@ -8,11 +8,11 @@ import { useTheme } from '../context/ThemeContext';
 const NAV_LINKS = [
   { label: 'Home', to: '/' },
   { label: 'About', to: '/about' },
+  { label: 'Services', to: '/services' },
   { label: 'Projects', to: '/projects' },
+  { label: 'AI Studio', to: '/ai-studio' },
   { label: 'Websites', to: '/websites' },
   { label: 'Posters', to: '/posters' },
-  { label: 'Services', to: '/services' },
-  { label: 'Order Project', to: '/order-project' },
   { label: 'Contact', to: '/contact' },
 ];
 
@@ -105,6 +105,13 @@ export default function Navbar({ onReplayIntro }) {
           </Link>
 
           <Link
+            to="/order-project"
+            className="hidden items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0066ff] to-[#00d4ff] px-3 py-2 font-heading text-[11px] font-semibold tracking-wide text-slate-950 transition hover:brightness-110 xl:inline-flex"
+          >
+            <span>Start Project</span>
+          </Link>
+
+          <Link
             to={isAdmin ? '/admin/dashboard' : '/admin/login'}
             className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-2 font-heading text-[11px] font-semibold tracking-wider transition ${
               location.pathname.startsWith('/admin')
@@ -144,7 +151,7 @@ export default function Navbar({ onReplayIntro }) {
       {mobileOpen && (
         <div className="border-t border-cyan-500/15 bg-[#030712]/95 px-4 py-4 backdrop-blur-xl lg:hidden">
           <nav aria-label="Mobile Navigation" className="grid grid-cols-2 gap-2">
-            {[...NAV_LINKS, { label: 'About', to: '/about' }].map((item) => (
+            {[...NAV_LINKS, { label: 'Order Project', to: '/order-project' }].map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}

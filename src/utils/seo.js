@@ -43,9 +43,16 @@ const ROUTE_META_MAP = [
   },
   {
     match: (path) => path === '/services',
-    title: 'Digital Services | Website, App & Custom Software — TECHNEST',
+    title: 'Digital Services | Website, Software & AI Solutions — TECHNEST',
     description:
-      'Explore 15+ TECHNEST digital services including Website Development, E-commerce, Mobile Apps, Custom Software, UI/UX, SEO, and AI Integration.',
+      'Explore TECHNEST IT services including Website Development, Software Development, AI Solutions, UI/UX Design, and Custom Business Applications.',
+    robots: 'index, follow',
+  },
+  {
+    match: (path) => path === '/ai-studio',
+    title: 'AI Studio | Project Assistant, Website Planner & Estimator — TECHNEST',
+    description:
+      'Explore TECHNEST AI Project Assistant, AI Website Planner, AI Design Assistant, AI Project Estimator, and AI Client Support.',
     robots: 'index, follow',
   },
   {

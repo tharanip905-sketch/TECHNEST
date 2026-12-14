@@ -1,9 +1,17 @@
 export const ORDER_STEPS = [
-  { id: 1, title: 'Customer Information', shortLabel: 'Customer' },
-  { id: 2, title: 'Select Project', shortLabel: 'Project' },
-  { id: 3, title: 'Project Requirements', shortLabel: 'Requirements' },
-  { id: 4, title: 'Project Preferences', shortLabel: 'Preferences' },
-  { id: 5, title: 'Review and Confirm', shortLabel: 'Confirm' },
+  { id: 1, title: 'Personal Details', shortLabel: 'Personal' },
+  { id: 2, title: 'Service & Project Selection', shortLabel: 'Service' },
+  { id: 3, title: 'Requirements, Design & Features', shortLabel: 'Requirements' },
+  { id: 4, title: 'Budget, Timeline & Files', shortLabel: 'Budget & Files' },
+  { id: 5, title: 'Final Review and Submission', shortLabel: 'Review' },
+];
+
+export const ORDER_DESIGN_PREFERENCES = [
+  'Executive Dark Navy & Electric Blue (TECHNEST Style)',
+  'Minimal Light Corporate UI',
+  'Dual Light + Dark Theme Support',
+  'Match Reference Website Style',
+  'Custom Brand Guidelines (Files Attached)',
 ];
 
 export const ORDER_PROJECT_OPTIONS = [
@@ -66,6 +74,9 @@ export function mapIncomingToOrderProject(incoming = '') {
   }
   if (lower.includes('pricing')) {
     return 'Responsive Product Pricing Cards';
+  }
+  if (lower.includes('voice') || lower.includes('ai')) {
+    return 'Custom Software';
   }
   if (
     lower.includes('website') ||
