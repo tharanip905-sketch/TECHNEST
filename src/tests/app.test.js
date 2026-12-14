@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import ProjectOrderSuccessCard from '../components/ProjectOrderSuccessCard';
-import { INITIAL_PROJECTS, INITIAL_WEBSITES, INITIAL_POSTERS } from '../data/initialCatalog';
+import { INITIAL_PROJECTS, INITIAL_POSTERS } from '../data/initialCatalog';
 import { SERVICES_LIST, BRAND_CONFIG } from '../config/siteConfig';
 import {
   OFFICIAL_CONTACT,
@@ -57,11 +57,6 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       expect(['Completed', 'Prototype', 'Demo Project']).toContain(project.status);
       expect(project.demo_url).toBe('');
       expect(project.github_url).toBe('');
-    }
-
-    expect(INITIAL_WEBSITES).toHaveLength(3);
-    for (const site of INITIAL_WEBSITES) {
-      expect(['Completed', 'Prototype', 'Demo Project']).toContain(site.status);
     }
   });
 

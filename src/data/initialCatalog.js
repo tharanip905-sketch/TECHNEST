@@ -575,45 +575,6 @@ export const INITIAL_PROJECTS = [
   },
 ];
 
-export const INITIAL_WEBSITES = [
-  {
-    id: 'web-1',
-    title: 'E-Commerce Website',
-    description:
-      'Responsive storefront experience designed for product browsing, category filtering, and streamlined customer ordering.',
-    category: 'E-Commerce Platform',
-    status: 'Prototype',
-    technologies: ['React', 'Tailwind CSS', 'Configurable Backend'],
-    screenshot_url: '/images/projects/ecommerce.svg',
-    demo_url: '',
-    github_url: '',
-  },
-  {
-    id: 'web-2',
-    title: 'Weather IQ – Live Weather Dashboard',
-    description:
-      'Live meteorological web interface with clean forecast cards, atmospheric indicators, and city search.',
-    category: 'Web Dashboard',
-    status: 'Prototype',
-    technologies: ['React', 'Tailwind CSS', 'Weather API'],
-    screenshot_url: '/images/projects/dashboard.svg',
-    demo_url: '',
-    github_url: '',
-  },
-  {
-    id: 'web-3',
-    title: 'Portfolio App',
-    description:
-      'Sleek dark-themed personal and studio web template engineered to showcase case studies and direct enquiries.',
-    category: 'Portfolio Website',
-    status: 'Prototype',
-    technologies: ['React', 'Framer Motion', 'Tailwind CSS'],
-    screenshot_url: '/images/projects/portfolio.svg',
-    demo_url: '',
-    github_url: '',
-  },
-];
-
 export const POSTER_CATEGORIES = [
   'All',
   'Project Showcase',

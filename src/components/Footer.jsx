@@ -78,7 +78,6 @@ export default function Footer() {
                 { label: 'Home', to: '/' },
                 { label: 'About TECHNEST', to: '/about' },
                 { label: 'Project Gallery', to: '/projects' },
-                { label: 'Our Websites', to: '/websites' },
                 { label: 'Posters & Designs', to: '/posters' },
               ].map((link) => (
                 <li key={link.to}>

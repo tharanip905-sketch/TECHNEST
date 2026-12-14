@@ -9,10 +9,10 @@ A complete, futuristic, multi-page digital platform for **TECHNEST** built with 
 - **Multi-Page Architecture**:
   - `/` Home (3D orbital tech scene, services preview, featured projects, CTA)
   - `/about` About TECHNEST
-  - `/projects` & `/projects/:slug` Project portfolio gallery with search and category filters
-  - `/websites` Websites Showcase
+  - `/projects` & `/projects/:slug` Project portfolio & case studies with search and category filters
   - `/posters` Posters & Designs Gallery with full-size lightbox modal
   - `/services` Digital Services catalog with direct **Order Your Project** actions
+  - `/ai-studio` AI Studio with AI Project Assistant, Website Planner, Design Assistant, Estimator & Client Support
   - `/order-project` 5-step Project Order Form backed by Supabase PostgreSQL and email confirmation notifications
   - `/contact` Official Email, WhatsApp Business & Social links
   - `/login`, `/register` & `/dashboard` User authentication and dashboard

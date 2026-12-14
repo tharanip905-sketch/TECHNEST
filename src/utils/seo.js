@@ -24,14 +24,7 @@ const ROUTE_META_MAP = [
     match: (path) => path === '/projects' || path.startsWith('/projects/'),
     title: 'Projects Portfolio | TECHNEST',
     description:
-      'Explore TECHNEST web platforms, custom management systems, dashboards, e-commerce storefronts, and technology concepts.',
-    robots: 'index, follow',
-  },
-  {
-    match: (path) => path === '/websites',
-    title: 'Websites Showcase | TECHNEST',
-    description:
-      'Browse responsive web platforms, business portals, and interactive websites engineered by TECHNEST.',
+      'Explore TECHNEST web platforms, custom management systems, dashboards, and software solutions.',
     robots: 'index, follow',
   },
   {

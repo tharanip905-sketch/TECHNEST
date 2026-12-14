@@ -1,7 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
   INITIAL_PROJECTS,
-  INITIAL_WEBSITES,
   INITIAL_POSTERS,
 } from '../data/initialCatalog';
 import {
@@ -55,23 +54,6 @@ export async function fetchAdminProjects() {
 
   if (error) {
     return { data: [], source: 'schema-unavailable', error: error.message };
-  }
-
-  return { data: data || [], source: 'supabase', error: null };
-}
-
-export async function fetchWebsites() {
-  if (!isSupabaseConfigured || !supabase) {
-    return { data: INITIAL_WEBSITES, source: 'local-catalog', error: null };
-  }
-
-  const { data, error } = await supabase
-    .from('websites')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    return { data: INITIAL_WEBSITES, source: 'fallback-on-error', error: error.message };
   }
 
   return { data: data || [], source: 'supabase', error: null };
@@ -317,55 +299,6 @@ export async function deleteProject(id) {
 }
 
 // ----------------------------------------------------------------------------
-// Admin CRUD: Websites
-// ----------------------------------------------------------------------------
-export async function createWebsite(website) {
-  requireSupabase();
-  const payload = {
-    title: website.title.trim(),
-    description: website.description.trim(),
-    category: (website.category || 'Web Application').trim(),
-    status: website.status || 'Prototype',
-    technologies: Array.isArray(website.technologies) ? website.technologies : [],
-    screenshot_url: (website.screenshot_url || '').trim(),
-    demo_url: (website.demo_url || '').trim(),
-    github_url: (website.github_url || '').trim(),
-  };
-
-  const { data, error } = await supabase.from('websites').insert([payload]).select().single();
-  if (error) throw new Error(error.message);
-  return data;
-}
-
-export async function updateWebsite(id, updates) {
-  requireSupabase();
-  const { data, error } = await supabase
-    .from('websites')
-    .update({
-      title: updates.title.trim(),
-      description: updates.description.trim(),
-      category: (updates.category || 'Web Application').trim(),
-      status: updates.status || 'Prototype',
-      technologies: Array.isArray(updates.technologies) ? updates.technologies : [],
-      screenshot_url: (updates.screenshot_url || '').trim(),
-      demo_url: (updates.demo_url || '').trim(),
-      github_url: (updates.github_url || '').trim(),
-    })
-    .eq('id', id)
-    .select()
-    .single();
-
-  if (error) throw new Error(error.message);
-  return data;
-}
-
-export async function deleteWebsite(id) {
-  requireSupabase();
-  const { error } = await supabase.from('websites').delete().eq('id', id);
-  if (error) throw new Error(error.message);
-}
-
-// ----------------------------------------------------------------------------
 // Admin CRUD: Posters
 // ----------------------------------------------------------------------------
 export async function createPoster(poster) {
@@ -466,11 +399,4 @@ export async function seedInitialCatalogToSupabase() {
     .from('projects')
     .upsert(projectRows, { onConflict: 'slug' });
   if (projErr) throw new Error(projErr.message);
-
-  const { data: existingWebsites } = await supabase.from('websites').select('id').limit(1);
-  if (!existingWebsites || existingWebsites.length === 0) {
-    const websiteRows = INITIAL_WEBSITES.map(({ id, ...rest }) => rest);
-    const { error: webErr } = await supabase.from('websites').insert(websiteRows);
-    if (webErr) throw new Error(webErr.message);
-  }
 }

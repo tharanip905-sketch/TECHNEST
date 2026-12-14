@@ -17,7 +17,6 @@ import HomePage from './pages/HomePage';
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage'));
 const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'));
-const WebsitesPage = lazy(() => import('./pages/WebsitesPage'));
 const PostersPage = lazy(() => import('./pages/PostersPage'));
 const ServicesPage = lazy(() => import('./pages/ServicesPage'));
 const AiStudioPage = lazy(() => import('./pages/AiStudioPage'));
@@ -88,7 +87,8 @@ function AppShell() {
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/projects" element={<ProjectsPage />} />
                 <Route path="/projects/:slug" element={<ProjectDetailPage />} />
-                <Route path="/websites" element={<WebsitesPage />} />
+                <Route path="/websites" element={<Navigate to="/" replace />} />
+                <Route path="/websites/*" element={<Navigate to="/" replace />} />
                 <Route path="/posters" element={<PostersPage />} />
                 <Route path="/services" element={<ServicesPage />} />
                 <Route path="/ai-studio" element={<AiStudioPage />} />

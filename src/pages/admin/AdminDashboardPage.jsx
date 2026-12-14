@@ -7,7 +7,6 @@ import {
   FileEdit,
   FileText,
   FolderKanban,
-  Globe,
   Image as ImageIcon,
   Inbox,
   LayoutDashboard,
@@ -21,7 +20,6 @@ import { BRAND_CONFIG } from '../../config/siteConfig';
 import { OFFICIAL_CONTACT, buildMailtoHref } from '../../config/contactConfig';
 import {
   fetchAdminProjects,
-  fetchWebsites,
   fetchPosters,
   fetchProjectOrders,
   seedInitialCatalogToSupabase,
@@ -33,7 +31,6 @@ import {
   fetchSiteContent,
 } from '../../services/aiPlatformService';
 import AdminProjectsTab from '../../components/admin/AdminProjectsTab';
-import AdminWebsitesTab from '../../components/admin/AdminWebsitesTab';
 import AdminPostersTab from '../../components/admin/AdminPostersTab';
 import AdminOrdersTab from '../../components/admin/AdminOrdersTab';
 import {
@@ -51,7 +48,6 @@ const TABS = [
   { id: 'ai-usage', label: 'AI Usage', icon: Bot },
   { id: 'documents', label: 'Uploaded Docs', icon: FileText },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
-  { id: 'websites', label: 'Websites', icon: Globe },
   { id: 'posters', label: 'Posters', icon: ImageIcon },
   { id: 'content', label: 'Site Content', icon: FileEdit },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
@@ -62,7 +58,6 @@ export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState('overview');
 
   const [projects, setProjects] = useState([]);
-  const [websites, setWebsites] = useState([]);
   const [posters, setPosters] = useState([]);
   const [orders, setOrders] = useState([]);
   const [users, setUsers] = useState([]);
@@ -84,10 +79,9 @@ export default function AdminDashboardPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [pRes, wRes, poRes, ordData, uData, logData, fileData, contentData] =
+      const [pRes, poRes, ordData, uData, logData, fileData, contentData] =
         await Promise.all([
           fetchAdminProjects(),
-          fetchWebsites(),
           fetchPosters(),
           fetchProjectOrders(),
           fetchAllUsersAdmin().catch(() => []),
@@ -96,7 +90,6 @@ export default function AdminDashboardPage() {
           fetchSiteContent(),
         ]);
       setProjects(pRes.source === 'supabase' ? pRes.data : []);
-      setWebsites(wRes.source === 'supabase' ? wRes.data : []);
       setPosters(poRes.source === 'supabase' ? poRes.data : []);
       setOrders(ordData);
       setUsers(uData);
@@ -118,7 +111,7 @@ export default function AdminDashboardPage() {
     setSeeding(true);
     try {
       await seedInitialCatalogToSupabase();
-      notify('success', 'Imported starter projects and websites into Supabase.');
+      notify('success', 'Imported starter projects into Supabase.');
       await loadAll();
     } catch (err) {
       notify('error', err.message);
@@ -135,12 +128,11 @@ export default function AdminDashboardPage() {
       { label: 'Active Orders', value: activeOrders },
       { label: 'Completed Orders', value: completedOrders },
       { label: 'Total Projects', value: projects.length },
-      { label: 'Total Websites', value: websites.length },
       { label: 'Total Posters', value: posters.length },
       { label: 'Registered Users', value: users.length },
       { label: 'AI API Calls', value: usageLogs.length },
     ];
-  }, [projects, websites, posters, orders, users, usageLogs]);
+  }, [projects, posters, orders, users, usageLogs]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -250,8 +242,7 @@ export default function AdminDashboardPage() {
                     Seed Starter Catalog into Supabase
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Import the starter TECHNEST projects and website entries into Supabase in one
-                    click.
+                    Import the starter TECHNEST projects into Supabase in one click.
                   </p>
                 </div>
               </div>
@@ -317,10 +308,6 @@ export default function AdminDashboardPage() {
 
         {activeTab === 'projects' && (
           <AdminProjectsTab projects={projects} onRefresh={loadAll} onNotify={notify} />
-        )}
-
-        {activeTab === 'websites' && (
-          <AdminWebsitesTab websites={websites} onRefresh={loadAll} onNotify={notify} />
         )}
 
         {activeTab === 'posters' && (
