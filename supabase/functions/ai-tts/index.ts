@@ -1,18 +1,17 @@
 // ============================================================================
 // TECHNEST - Optional Cloud Text-to-Speech (TTS) Edge Function
-// Deploy: supabase functions deploy ai-tts
-// Secret: supabase secrets set OPENAI_API_KEY=your_key (or ELEVENLABS_API_KEY)
+// Deploy: supabase functions deploy ai-tts --no-verify-jwt
+// Secret: supabase secrets set OPENAI_API_KEY=your_key
 // Falls back cleanly to browser Web Speech API synthesis if unconfigured.
 // ============================================================================
-
-import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }

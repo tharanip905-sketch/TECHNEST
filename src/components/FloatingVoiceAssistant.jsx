@@ -113,6 +113,8 @@ export default function FloatingVoiceAssistant() {
 
     if (!res.configured) {
       const missingText = res.requiredCredentials?.join(', ') || 'GEMINI_API_KEY or OPENAI_API_KEY';
+      setMessages(messages);
+      setInputText(text);
       setConfigNotice(
         `${res.error || 'AI backend is not configured.'} Required server secret: ${missingText}.`
       );
@@ -120,6 +122,8 @@ export default function FloatingVoiceAssistant() {
     }
 
     if (res.error) {
+      setMessages(messages);
+      setInputText(text);
       setConfigNotice(res.error);
       return;
     }

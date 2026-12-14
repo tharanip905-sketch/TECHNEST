@@ -5,6 +5,28 @@ const STORAGE_BUCKET = 'technest-media';
 // ----------------------------------------------------------------------------
 // Unified Secure AI Gateway Client (Never exposes API keys in frontend)
 // ----------------------------------------------------------------------------
+async function extractFunctionErrorDetails(error) {
+  if (!error) return null;
+  const ctx = error.context;
+  if (ctx && typeof ctx.json === 'function') {
+    try {
+      const parsed = await ctx.json();
+      if (parsed && typeof parsed === 'object') {
+        return {
+          status: ctx.status,
+          ...parsed,
+        };
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+  }
+  return {
+    status: ctx?.status,
+    error: error.message || '',
+  };
+}
+
 export async function invokeAiGateway({
   channel = 'ai-tool',
   toolId = '',
@@ -17,9 +39,13 @@ export async function invokeAiGateway({
   if (!isSupabaseConfigured || !supabase) {
     return {
       configured: false,
-      requiredCredentials: ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'GEMINI_API_KEY or OPENAI_API_KEY'],
+      requiredCredentials: [
+        'VITE_SUPABASE_URL',
+        'VITE_SUPABASE_ANON_KEY',
+        'GEMINI_API_KEY or OPENAI_API_KEY (server-side)',
+      ],
       error:
-        'Supabase & backend LLM API keys are not configured yet. Configure .env and deploy supabase/functions/ai-gateway with GEMINI_API_KEY or OPENAI_API_KEY.',
+        'Supabase frontend environment variables (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY) are not configured yet.',
     };
   }
 
@@ -29,10 +55,27 @@ export async function invokeAiGateway({
     });
 
     if (error) {
+      const details = await extractFunctionErrorDetails(error);
+      const isNotDeployedOrNetwork =
+        error.name === 'FunctionsFetchError' ||
+        error.name === 'FunctionsRelayError' ||
+        details?.status === 404;
+
+      if (isNotDeployedOrNetwork) {
+        return {
+          configured: false,
+          requiredCredentials: ['Deploy ai-gateway Edge Function + GEMINI_API_KEY or OPENAI_API_KEY'],
+          error:
+            'AI Gateway Edge Function (ai-gateway) is unreachable or not deployed yet on your Supabase project.',
+        };
+      }
+
+      const serverMsg = details?.error || details?.message || error.message;
       return {
-        configured: false,
-        requiredCredentials: ['ai-gateway Edge Function + GEMINI_API_KEY or OPENAI_API_KEY'],
-        error: error.message || 'Unable to invoke ai-gateway Edge Function.',
+        configured: details?.configured !== false,
+        rateLimited: Boolean(details?.rateLimited),
+        requiredCredentials: details?.requiredCredentials,
+        error: serverMsg || 'Unable to process AI request.',
       };
     }
 
@@ -40,6 +83,7 @@ export async function invokeAiGateway({
       return {
         configured: Boolean(data.configured),
         rateLimited: Boolean(data.rateLimited),
+        requiredCredentials: data.requiredCredentials,
         error: data.error,
       };
     }
@@ -54,11 +98,19 @@ export async function invokeAiGateway({
       };
     }
 
+    const replyContent = String(data.content || '').trim();
+    if (action !== 'image' && !replyContent) {
+      return {
+        configured: true,
+        error: 'The AI provider returned an empty response. Please try phrasing your question again.',
+      };
+    }
+
     return {
       configured: true,
       provider: data.provider || 'Backend LLM',
       model: data.model || '',
-      content: data.content || '',
+      content: replyContent,
       imageUrl: data.imageUrl || '',
       promptTokens: data.promptTokens || 0,
       completionTokens: data.completionTokens || 0,
@@ -148,28 +200,40 @@ export async function speakAiVoice({ text, language = 'English', onStart, onEnd 
 // ----------------------------------------------------------------------------
 export async function saveChatMessage({ userId, channel = 'voice-assistant', language = 'English', role, content }) {
   if (!supabase || !userId) return null;
-  const { data } = await supabase
-    .from('ai_chat_messages')
-    .insert([{ user_id: userId, channel, language, role, content }])
-    .select()
-    .maybeSingle();
-  return data;
+  try {
+    const { data } = await supabase
+      .from('ai_chat_messages')
+      .insert([{ user_id: userId, channel, language, role, content }])
+      .select()
+      .maybeSingle();
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchChatHistory(userId) {
   if (!supabase || !userId) return [];
-  const { data } = await supabase
-    .from('ai_chat_messages')
-    .select('*')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(100);
-  return data || [];
+  try {
+    const { data } = await supabase
+      .from('ai_chat_messages')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    return data || [];
+  } catch {
+    return [];
+  }
 }
 
 export async function clearChatHistory(userId) {
   if (!supabase || !userId) return;
-  await supabase.from('ai_chat_messages').delete().eq('user_id', userId);
+  try {
+    await supabase.from('ai_chat_messages').delete().eq('user_id', userId);
+  } catch {
+    // ignore missing optional table errors
+  }
 }
 
 export async function uploadUserFile({ userId, file, sourceContext = 'dashboard' }) {

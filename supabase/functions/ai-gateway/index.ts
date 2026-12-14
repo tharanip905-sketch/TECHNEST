@@ -1,18 +1,18 @@
 // ============================================================================
 // TECHNEST - Unified Secure AI Gateway Edge Function
-// Handles: Voice Assistant, AI Assignment Studio, AI Tools Hub, AI Project Assistant
-// Deploy:  supabase functions deploy ai-gateway
+// Handles: Voice Assistant, AI Studio Tools & Client Support
+// Deploy:  supabase functions deploy ai-gateway --no-verify-jwt
 // Secrets (server-side only, NEVER in frontend):
 //   supabase secrets set GEMINI_API_KEY=your_gemini_key
 //   (and/or) supabase secrets set OPENAI_API_KEY=your_openai_key
 // ============================================================================
 
-import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.46.1';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
 const TECHNEST_KNOWLEDGE_CONTEXT = `
@@ -20,8 +20,8 @@ Brand: TECHNEST (Tagline: INNOVATE NOW)
 Concept: Creative Technology, Digital Innovation and Web Development.
 Official Email: technestdigitals1625@gmail.com
 WhatsApp Business: +91 8270430051, +91 6382626967
-Services: Website Development, Frontend Development, Full-Stack Development, E-Commerce Website Development, Portfolio Website Development, UI/UX Design, Poster and Graphic Design, Custom Digital Solutions.
-Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only clarify client expectations; TECHNEST provides final custom quotations after reviewing full requirements.
+Core Services: Website Development, Custom Software Development, UI/UX Design, E-Commerce Website Development, AI-Powered Solutions, Website Maintenance.
+Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only clarify expectations; TECHNEST provides final custom quotations after reviewing full requirements.
 Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Responsive Product Pricing Cards, Bakery Billing System, AI Voice Assistant.
 `;
 
@@ -31,7 +31,6 @@ function estimateCostUsd(model: string, promptTokens: number, completionTokens: 
   if (m.includes('gpt-4o-mini')) {
     return (promptTokens * 0.00015 + completionTokens * 0.0006) / 1000;
   }
-  // Gemini Flash baseline estimate
   return (promptTokens * 0.000075 + completionTokens * 0.0003) / 1000;
 }
 
@@ -65,6 +64,36 @@ function buildSystemInstruction(payload: Record<string, any>): string {
   return [rolePrompt, TECHNEST_KNOWLEDGE_CONTEXT, langInstruction].join('\n\n');
 }
 
+function normalizeMessages(rawMessages: any[], fallbackPrompt: string) {
+  const cleaned = (Array.isArray(rawMessages) ? rawMessages : [])
+    .map((m) => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m?.content || '').trim(),
+    }))
+    .filter((m) => m.content.length > 0);
+
+  if (cleaned.length === 0 && fallbackPrompt.trim()) {
+    cleaned.push({ role: 'user', content: fallbackPrompt.trim() });
+  }
+
+  // Gemini requires the first turn to come from 'user' and alternating roles
+  while (cleaned.length > 0 && cleaned[0].role === 'assistant') {
+    cleaned.shift();
+  }
+
+  const merged: Array<{ role: 'user' | 'assistant'; content: string }> = [];
+  for (const msg of cleaned) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === msg.role) {
+      prev.content = `${prev.content}\n${msg.content}`;
+    } else {
+      merged.push({ role: msg.role as 'user' | 'assistant', content: msg.content });
+    }
+  }
+
+  return merged;
+}
+
 async function callGeminiText(apiKey: string, systemInstruction: string, messages: any[]) {
   const contents = messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
@@ -88,12 +117,20 @@ async function callGeminiText(apiKey: string, systemInstruction: string, message
     throw new Error(data?.error?.message || `Gemini API error (${resp.status})`);
   }
 
-  const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join('\n') || '';
+  const text =
+    data?.candidates?.[0]?.content?.parts
+      ?.map((p: any) => p.text)
+      .filter(Boolean)
+      .join('\n') || '';
+  if (!text.trim()) {
+    throw new Error('Gemini returned an empty response.');
+  }
+
   const usage = data?.usageMetadata || {};
   return {
     model: 'gemini-2.5-flash',
     provider: 'Gemini',
-    content: text,
+    content: text.trim(),
     promptTokens: Number(usage.promptTokenCount || 0),
     completionTokens: Number(usage.candidatesTokenCount || 0),
   };
@@ -123,10 +160,15 @@ async function callOpenAIText(apiKey: string, systemInstruction: string, message
     throw new Error(data?.error?.message || `OpenAI API error (${resp.status})`);
   }
 
+  const text = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!text) {
+    throw new Error('OpenAI returned an empty response.');
+  }
+
   return {
     model: 'gpt-4o-mini',
     provider: 'OpenAI',
-    content: data?.choices?.[0]?.message?.content || '',
+    content: text,
     promptTokens: Number(data?.usage?.prompt_tokens || 0),
     completionTokens: Number(data?.usage?.completion_tokens || 0),
   };
@@ -162,7 +204,7 @@ async function callOpenAIImage(apiKey: string, prompt: string) {
   };
 }
 
-serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -173,7 +215,7 @@ serve(async (req) => {
     const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
     const openaiKey = (Deno.env.get('OPENAI_API_KEY') || '').trim();
 
-    const payload = await req.json();
+    const payload = await req.json().catch(() => ({}));
     const {
       channel = 'ai-tool',
       toolId = '',
@@ -184,7 +226,6 @@ serve(async (req) => {
       action = 'text',
     } = payload;
 
-    // Identify caller (authenticated user or IP/anon fallback)
     let userId: string | null = null;
     const forwardedIp =
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon-client';
@@ -195,93 +236,99 @@ serve(async (req) => {
       adminClient = createClient(supabaseUrl, serviceRoleKey);
       const authHeader = req.headers.get('Authorization') || '';
       const token = authHeader.replace(/^Bearer\s+/i, '');
-      if (token) {
-        const { data: userData } = await adminClient.auth.getUser(token);
-        if (userData?.user?.id) {
-          userId = userData.user.id;
-          actorKey = `user:${userId}`;
 
-          const { data: profile } = await adminClient
-            .from('user_profiles')
-            .select('is_active')
-            .eq('user_id', userId)
+      if (token && token.split('.').length === 3) {
+        try {
+          const { data: userData } = await adminClient.auth.getUser(token);
+          if (userData?.user?.id) {
+            userId = userData.user.id;
+            actorKey = `user:${userId}`;
+
+            const { data: profile } = await adminClient
+              .from('user_profiles')
+              .select('is_active')
+              .eq('user_id', userId)
+              .maybeSingle();
+
+            if (profile && profile.is_active === false) {
+              return new Response(
+                JSON.stringify({
+                  configured: true,
+                  error: 'Your account has been suspended by an administrator.',
+                }),
+                { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+          }
+        } catch {
+          // Proceed as anonymous visitor if token is anon JWT or optional tables do not exist
+        }
+      }
+
+      try {
+        let dailyLimit = userId ? 80 : 30;
+        if (toolId) {
+          const { data: toolCfg } = await adminClient
+            .from('ai_tools_config')
+            .select('is_enabled, daily_limit')
+            .eq('id', toolId)
             .maybeSingle();
-
-          if (profile && profile.is_active === false) {
-            return new Response(
-              JSON.stringify({
-                configured: true,
-                error: 'Your account has been suspended by an administrator.',
-              }),
-              { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-            );
+          if (toolCfg) {
+            if (!toolCfg.is_enabled) {
+              return new Response(
+                JSON.stringify({
+                  configured: true,
+                  error: 'This AI tool is currently disabled by the TECHNEST administrator.',
+                }),
+                { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+            dailyLimit = Number(toolCfg.daily_limit || dailyLimit);
           }
         }
-      }
 
-      // Check tool enablement & daily limit from ai_tools_config if toolId provided
-      let dailyLimit = userId ? 80 : 30;
-      if (toolId) {
-        const { data: toolCfg } = await adminClient
-          .from('ai_tools_config')
-          .select('is_enabled, daily_limit')
-          .eq('id', toolId)
-          .maybeSingle();
-        if (toolCfg) {
-          if (!toolCfg.is_enabled) {
-            return new Response(
-              JSON.stringify({
-                configured: true,
-                error: 'This AI tool is currently disabled by the TECHNEST administrator.',
-              }),
-              { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-            );
-          }
-          dailyLimit = Number(toolCfg.daily_limit || dailyLimit);
+        const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
+        const oneDayAgo = new Date(Date.now() - 86_400_000).toISOString();
+
+        const [minRes, dayRes] = await Promise.all([
+          adminClient
+            .from('ai_usage_logs')
+            .select('id', { count: 'exact', head: true })
+            .eq('actor_key', actorKey)
+            .gte('created_at', oneMinuteAgo),
+          adminClient
+            .from('ai_usage_logs')
+            .select('id', { count: 'exact', head: true })
+            .eq('actor_key', actorKey)
+            .gte('created_at', oneDayAgo),
+        ]);
+
+        if (!minRes.error && (minRes.count || 0) >= 15) {
+          return new Response(
+            JSON.stringify({
+              configured: true,
+              rateLimited: true,
+              error: 'Rate limit exceeded (15 requests/minute). Please wait a moment and try again.',
+            }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
         }
-      }
 
-      // Server-side Rate Limit: 15 requests/minute + daily usage cap
-      const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
-      const oneDayAgo = new Date(Date.now() - 86_400_000).toISOString();
-
-      const [{ count: minuteCount }, { count: dayCount }] = await Promise.all([
-        adminClient
-          .from('ai_usage_logs')
-          .select('id', { count: 'exact', head: true })
-          .eq('actor_key', actorKey)
-          .gte('created_at', oneMinuteAgo),
-        adminClient
-          .from('ai_usage_logs')
-          .select('id', { count: 'exact', head: true })
-          .eq('actor_key', actorKey)
-          .gte('created_at', oneDayAgo),
-      ]);
-
-      if ((minuteCount || 0) >= 15) {
-        return new Response(
-          JSON.stringify({
-            configured: true,
-            rateLimited: true,
-            error: 'Rate limit exceeded (15 requests/minute). Please wait a moment and try again.',
-          }),
-          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      if ((dayCount || 0) >= dailyLimit) {
-        return new Response(
-          JSON.stringify({
-            configured: true,
-            rateLimited: true,
-            error: `Daily AI usage limit (${dailyLimit} requests/24h) reached.`,
-          }),
-          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
+        if (!dayRes.error && (dayRes.count || 0) >= dailyLimit) {
+          return new Response(
+            JSON.stringify({
+              configured: true,
+              rateLimited: true,
+              error: `Daily AI usage limit (${dailyLimit} requests/24h) reached.`,
+            }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+      } catch {
+        // Gracefully skip optional rate-limit table check if schema has not been applied yet
       }
     }
 
-    // Check API keys cleanly without faking responses
     if (action === 'image') {
       if (!openaiKey) {
         return new Response(
@@ -297,19 +344,23 @@ serve(async (req) => {
 
       const imgResult = await callOpenAIImage(openaiKey, String(prompt || '').slice(0, 1000));
       if (adminClient) {
-        await adminClient.from('ai_usage_logs').insert([
-          {
-            user_id: userId,
-            actor_key: actorKey,
-            endpoint: channel,
-            tool_id: toolId || 'ai-image-generator',
-            model: imgResult.model,
-            prompt_tokens: 0,
-            completion_tokens: 0,
-            estimated_cost_usd: estimateCostUsd(imgResult.model, 0, 0),
-            status: 'ok',
-          },
-        ]);
+        await adminClient
+          .from('ai_usage_logs')
+          .insert([
+            {
+              user_id: userId,
+              actor_key: actorKey,
+              endpoint: channel,
+              tool_id: toolId || 'ai-image-generator',
+              model: imgResult.model,
+              prompt_tokens: 0,
+              completion_tokens: 0,
+              estimated_cost_usd: estimateCostUsd(imgResult.model, 0, 0),
+              status: 'ok',
+            },
+          ])
+          .then(() => {})
+          .catch(() => {});
       }
 
       return new Response(JSON.stringify({ configured: true, ...imgResult }), {
@@ -330,34 +381,54 @@ serve(async (req) => {
       );
     }
 
-    const systemInstruction = buildSystemInstruction({ channel, language, toolId, mode });
-    const chatMessages =
-      Array.isArray(messages) && messages.length > 0
-        ? messages
-        : [{ role: 'user', content: String(prompt || '') }];
+    const chatMessages = normalizeMessages(messages, String(prompt || ''));
+    if (chatMessages.length === 0) {
+      return new Response(
+        JSON.stringify({
+          configured: true,
+          error: 'Please enter a non-empty message before sending.',
+        }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
-    const llmResult = geminiKey
-      ? await callGeminiText(geminiKey, systemInstruction, chatMessages)
-      : await callOpenAIText(openaiKey, systemInstruction, chatMessages);
+    const systemInstruction = buildSystemInstruction({ channel, language, toolId, mode });
+
+    let llmResult;
+    if (geminiKey && openaiKey) {
+      try {
+        llmResult = await callGeminiText(geminiKey, systemInstruction, chatMessages);
+      } catch {
+        llmResult = await callOpenAIText(openaiKey, systemInstruction, chatMessages);
+      }
+    } else if (geminiKey) {
+      llmResult = await callGeminiText(geminiKey, systemInstruction, chatMessages);
+    } else {
+      llmResult = await callOpenAIText(openaiKey, systemInstruction, chatMessages);
+    }
 
     if (adminClient) {
-      await adminClient.from('ai_usage_logs').insert([
-        {
-          user_id: userId,
-          actor_key: actorKey,
-          endpoint: channel,
-          tool_id: toolId,
-          model: llmResult.model,
-          prompt_tokens: llmResult.promptTokens,
-          completion_tokens: llmResult.completionTokens,
-          estimated_cost_usd: estimateCostUsd(
-            llmResult.model,
-            llmResult.promptTokens,
-            llmResult.completionTokens
-          ),
-          status: 'ok',
-        },
-      ]);
+      await adminClient
+        .from('ai_usage_logs')
+        .insert([
+          {
+            user_id: userId,
+            actor_key: actorKey,
+            endpoint: channel,
+            tool_id: toolId,
+            model: llmResult.model,
+            prompt_tokens: llmResult.promptTokens,
+            completion_tokens: llmResult.completionTokens,
+            estimated_cost_usd: estimateCostUsd(
+              llmResult.model,
+              llmResult.promptTokens,
+              llmResult.completionTokens
+            ),
+            status: 'ok',
+          },
+        ])
+        .then(() => {})
+        .catch(() => {});
     }
 
     return new Response(
