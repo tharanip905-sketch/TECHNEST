@@ -159,7 +159,6 @@ export default function AdminWebsitesTab({ websites, onRefresh, onNotify }) {
               >
                 <option value="Completed">Completed</option>
                 <option value="Prototype">Prototype</option>
-                <option value="Concept">Concept</option>
               </select>
             </div>
 

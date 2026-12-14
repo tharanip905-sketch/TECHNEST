@@ -51,7 +51,7 @@ export default function ProjectsPage() {
       <PageHeader
         eyebrow="Engineering Case Studies & Catalog"
         title="Software Projects & Architecture"
-        subtitle="Explore our 5 highlighted software case studies and full catalog of web systems, business software, and technology prototypes—honestly classified by stage."
+        subtitle="Explore our highlighted software case studies and full catalog of web systems, business software, and interactive prototypes—honestly classified by stage."
       />
 
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">

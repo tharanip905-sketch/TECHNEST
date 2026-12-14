@@ -1,5 +1,5 @@
-// TECHNEST Portfolio Catalog (24 Projects across 10 Categories)
-// Genuine projects keep their honest stage (Completed / Prototype / Concept).
+// TECHNEST Portfolio Catalog
+// Genuine projects keep their honest stage (Completed / Prototype / Demo Project).
 // Sample showcase items are explicitly classified and badged as "Demo Project".
 // No client testimonials, fake stats, or unverified external URLs are fabricated.
 
@@ -16,10 +16,9 @@ export const PROJECT_CATEGORIES = [
   'Dashboard Applications',
   'Custom Software',
   'Web Development',
-  'Agriculture Technology',
 ];
 
-export const PROJECT_STATUSES = ['All', 'Completed', 'Prototype', 'Concept', 'Demo Project'];
+export const PROJECT_STATUSES = ['All', 'Completed', 'Prototype', 'Demo Project'];
 
 export const INITIAL_PROJECTS = [
   {
@@ -157,91 +156,6 @@ export const INITIAL_PROJECTS = [
     github_url: '',
     featured: false,
     sort_order: 8,
-  },
-  {
-    id: 'proj-9',
-    slug: 'agri-smartfarming',
-    title: 'Agri SmartFarming',
-    short_description:
-      'Smart agriculture concept platform exploring crop monitoring, resource insights, and farm guidance.',
-    full_description:
-      'Agri SmartFarming is an early-stage digital agriculture concept aimed at helping growers review field conditions, irrigation insights, and seasonal crop planning from a unified dashboard.',
-    category: 'Dashboard Applications',
-    status: 'Concept',
-    technologies: ['Concept Architecture'],
-    thumbnail_url: '/images/projects/dashboard.svg',
-    demo_url: '',
-    github_url: '',
-    featured: true,
-    sort_order: 9,
-  },
-  {
-    id: 'proj-10',
-    slug: 'scamshield-360',
-    title: 'ScamShield 360',
-    short_description:
-      'Digital safety and scam-awareness concept focused on threat verification and user protection workflows.',
-    full_description:
-      'ScamShield 360 explores structured link and message verification cues, scam pattern education, and proactive digital safety alerts.',
-    category: 'Custom Software',
-    status: 'Concept',
-    technologies: ['Concept Architecture'],
-    thumbnail_url: '/images/projects/software.svg',
-    demo_url: '',
-    github_url: '',
-    featured: true,
-    sort_order: 10,
-  },
-  {
-    id: 'proj-11',
-    slug: 'ai-study-assistant',
-    title: 'AI Study Assistant',
-    short_description:
-      'Intelligent learning workspace concept designed for structured study plans, topic summaries, and Q&A.',
-    full_description:
-      'AI Study Assistant is an educational technology concept built around guided study workflows, organized revision notes, and adaptive learning support.',
-    category: 'Education Websites',
-    status: 'Concept',
-    technologies: ['Concept Architecture'],
-    thumbnail_url: '/images/projects/education.svg',
-    demo_url: '',
-    github_url: '',
-    featured: true,
-    sort_order: 11,
-  },
-  {
-    id: 'proj-12',
-    slug: 'pharmahub',
-    title: 'PharmaHub',
-    short_description:
-      'Digital pharmacy and healthcare inventory portal concept streamlining medicine lookup and availability.',
-    full_description:
-      'PharmaHub explores a clean digital healthcare interface for medicine catalog browsing, prescription workflow support, and pharmacy coordination.',
-    category: 'Hospital Websites',
-    status: 'Concept',
-    technologies: ['Concept Architecture'],
-    thumbnail_url: '/images/projects/hospital.svg',
-    demo_url: '',
-    github_url: '',
-    featured: false,
-    sort_order: 12,
-  },
-  {
-    id: 'proj-13',
-    slug: 'kratos-26-doomsday-protocol',
-    title: 'KRATOS 26 – Doomsday Protocol',
-    short_description:
-      'Futuristic sci-fi mission interface and tactical protocol concept with high-contrast command visuals.',
-    full_description:
-      'KRATOS 26 – Doomsday Protocol is a creative futuristic web and interactive concept featuring command-center aesthetics, scenario briefings, and immersive visual storytelling.',
-    category: 'Custom Software',
-    status: 'Concept',
-    technologies: ['Concept Architecture'],
-    thumbnail_url: '/images/projects/software.svg',
-    demo_url: '',
-    github_url: '',
-    featured: true,
-    sort_order: 13,
   },
   // --- Clearly Labelled Demo Showcase Projects Across All Categories ---
   {
@@ -404,7 +318,7 @@ export const INITIAL_PROJECTS = [
     short_description:
       'Demo cross-platform mobile fitness app UI with routine timers, workout logs, and streak tracking.',
     full_description:
-      'Sample demo mobile application concept showcasing responsive mobile ergonomics, timer controls, and habit tracking.',
+      'Sample demo mobile application showcasing responsive mobile ergonomics, timer controls, and habit tracking.',
     category: 'Mobile Applications',
     status: 'Demo Project',
     technologies: ['React Native / PWA', 'Tailwind CSS'],
@@ -431,7 +345,7 @@ export const INITIAL_PROJECTS = [
     featured: false,
     sort_order: 24,
   },
-  // --- 8 Requested Custom Software Systems (Demo / Concept Showcases) ---
+  // --- 8 Requested Custom Software Systems (Demo Showcases) ---
   {
     id: 'proj-25',
     slug: 'student-attendance-management-system',
@@ -606,33 +520,6 @@ export const INITIAL_PROJECTS = [
     sort_order: 33,
   },
   {
-    id: 'proj-34',
-    slug: 'agri-linkage',
-    title: 'Agri Linkage',
-    short_description:
-      'A digital agriculture platform concept designed to connect farmers, buyers and agricultural service providers, helping improve communication and access to agricultural opportunities.',
-    full_description:
-      'Agri Linkage explores how regional farmers, wholesale produce buyers, and agricultural logistics or advisory services can coordinate listings, crop availability, and market inquiries through an accessible web and mobile-friendly interface.',
-    category: 'Agriculture Technology',
-    status: 'Concept',
-    technologies: ['React', 'PostgreSQL Concept', 'Multilingual UI Architecture'],
-    thumbnail_url: '/images/projects/agriculture.svg',
-    demo_url: '',
-    github_url: '',
-    featured: true,
-    isCaseStudy: true,
-    previewKind: 'agri',
-    architectureSummary:
-      'Two-sided agricultural marketplace concept connecting producer crop listings, regional buyer demand, and logistics coordination.',
-    features: [
-      'Structured farmer produce listings with quantity and harvest windows',
-      'Direct buyer-to-grower inquiry workflow without middleman friction',
-      'Service provider directory for storage, transport, and agronomy',
-      'Mobile-first typography and clear regional language readiness',
-    ],
-    sort_order: 34,
-  },
-  {
     id: 'proj-35',
     slug: 'bakery-billing-system',
     title: 'Bakery Billing System',
@@ -722,18 +609,6 @@ export const INITIAL_WEBSITES = [
     status: 'Prototype',
     technologies: ['React', 'Framer Motion', 'Tailwind CSS'],
     screenshot_url: '/images/projects/portfolio.svg',
-    demo_url: '',
-    github_url: '',
-  },
-  {
-    id: 'web-4',
-    title: 'PharmaHub Web Portal',
-    description:
-      'Concept healthcare web portal structured around clear medicine discovery and pharmacy coordination.',
-    category: 'Healthcare Concept',
-    status: 'Concept',
-    technologies: ['Concept Architecture'],
-    screenshot_url: '/images/projects/hospital.svg',
     demo_url: '',
     github_url: '',
   },

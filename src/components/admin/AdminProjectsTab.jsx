@@ -170,7 +170,6 @@ export default function AdminProjectsTab({ projects, onRefresh, onNotify }) {
               >
                 <option value="Completed">Completed</option>
                 <option value="Prototype">Prototype</option>
-                <option value="Concept">Concept</option>
                 <option value="Demo Project">Demo Project</option>
               </select>
             </div>

@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import ProjectOrderSuccessCard from '../components/ProjectOrderSuccessCard';
-import { INITIAL_PROJECTS, INITIAL_POSTERS } from '../data/initialCatalog';
+import { INITIAL_PROJECTS, INITIAL_WEBSITES, INITIAL_POSTERS } from '../data/initialCatalog';
 import { SERVICES_LIST, BRAND_CONFIG } from '../config/siteConfig';
 import {
   OFFICIAL_CONTACT,
@@ -29,8 +29,8 @@ import {
 } from '../utils/validation';
 
 describe('TECHNEST Platform & Project Order Suite', () => {
-  it('includes 36 local catalog projects including all 8 custom software systems and 5 featured case studies', () => {
-    expect(INITIAL_PROJECTS).toHaveLength(36);
+  it('includes 30 non-concept catalog projects including all 8 custom software systems and 4 featured case studies', () => {
+    expect(INITIAL_PROJECTS).toHaveLength(30);
 
     const requiredSystemsAndCaseStudies = [
       'Student Attendance Management System',
@@ -42,7 +42,6 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       'Library Management System',
       'Fee Management System',
       'Responsive Product Pricing Cards',
-      'Agri Linkage',
       'Bakery Billing System',
       'AI Voice Assistant',
     ];
@@ -52,12 +51,17 @@ describe('TECHNEST Platform & Project Order Suite', () => {
     }
 
     const featuredCaseStudies = INITIAL_PROJECTS.filter((p) => p.isCaseStudy);
-    expect(featuredCaseStudies).toHaveLength(5);
+    expect(featuredCaseStudies).toHaveLength(4);
 
     for (const project of INITIAL_PROJECTS) {
-      expect(['Completed', 'Prototype', 'Concept', 'Demo Project']).toContain(project.status);
+      expect(['Completed', 'Prototype', 'Demo Project']).toContain(project.status);
       expect(project.demo_url).toBe('');
       expect(project.github_url).toBe('');
+    }
+
+    expect(INITIAL_WEBSITES).toHaveLength(3);
+    for (const site of INITIAL_WEBSITES) {
+      expect(['Completed', 'Prototype', 'Demo Project']).toContain(site.status);
     }
   });
 
@@ -73,9 +77,9 @@ describe('TECHNEST Platform & Project Order Suite', () => {
   });
 
   it('filters projects and posters accurately', () => {
-    const kratos = filterProjects(INITIAL_PROJECTS, { search: 'KRATOS' });
-    expect(kratos).toHaveLength(1);
-    expect(kratos[0].title).toBe('KRATOS 26 – Doomsday Protocol');
+    const bakery = filterProjects(INITIAL_PROJECTS, { search: 'Bakery Billing System' });
+    expect(bakery).toHaveLength(1);
+    expect(bakery[0].title).toBe('Bakery Billing System');
 
     const samplePosters = [
       { title: 'Brand Launch', description: 'Neon poster', category: 'Brand Campaign' },
@@ -85,14 +89,13 @@ describe('TECHNEST Platform & Project Order Suite', () => {
     expect(filterPosters(samplePosters, { search: 'neon' })).toHaveLength(1);
   });
 
-  it('validates 5-step Project Order form, 8 project options, 8 internal statuses, files, and order codes', () => {
+  it('validates 5-step Project Order form, 7 project options, 8 internal statuses, files, and order codes', () => {
     expect(ORDER_STEPS).toHaveLength(5);
     expect(ORDER_PROJECT_OPTIONS).toEqual([
       'Website Development',
       'E-commerce Website',
       'Student Attendance Management System',
       'Bakery Billing System',
-      'Agri Linkage',
       'Responsive Product Pricing Cards',
       'Custom Software',
       'Other Projects',

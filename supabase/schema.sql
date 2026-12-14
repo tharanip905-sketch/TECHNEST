@@ -50,7 +50,7 @@ create table if not exists public.projects (
   short_description text not null,
   full_description text not null default '',
   category text not null,
-  status text not null default 'Concept' check (status in ('Completed', 'Prototype', 'Concept', 'Demo Project')),
+  status text not null default 'Prototype' check (status in ('Completed', 'Prototype', 'Demo Project')),
   technologies text[] not null default '{}',
   thumbnail_url text not null default '',
   demo_url text not null default '',

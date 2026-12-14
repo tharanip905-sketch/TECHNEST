@@ -1,4 +1,4 @@
-import { CheckCircle2, Mic, Sprout, Receipt, CreditCard, Users } from 'lucide-react';
+import { CheckCircle2, Mic, Receipt, CreditCard, Users } from 'lucide-react';
 
 export default function CaseStudyPreview({ project, compact = false }) {
   const kind = project?.previewKind;
@@ -101,51 +101,6 @@ export default function CaseStudyPreview({ project, compact = false }) {
 
         <p className="font-mono text-[10px] text-slate-400">
           Fluid breakpoints • Keyboard accessible • Clean feature parity
-        </p>
-      </div>
-    );
-  }
-
-  if (kind === 'agri') {
-    return (
-      <div
-        className={`relative flex ${heightClass} w-full flex-col justify-between overflow-hidden border-b border-slate-800/80 bg-gradient-to-br from-[#040c16] via-[#061b26] to-[#030711] p-4`}
-      >
-        <div className="flex items-center justify-between border-b border-slate-800/80 pb-2">
-          <div className="flex items-center gap-2">
-            <Sprout className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-300">
-              Agri Linkage • Supply Bridge
-            </span>
-          </div>
-          <span className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-            Concept UI
-          </span>
-        </div>
-
-        <div className="my-auto space-y-2">
-          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#040914] px-3 py-2.5">
-            <div>
-              <p className="font-heading text-xs font-semibold text-white">Producer Listing</p>
-              <p className="font-mono text-[10px] text-slate-400">Fresh Produce • Grade A Lot</p>
-            </div>
-            <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-              Verified Spec
-            </span>
-          </div>
-          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-[#040914] px-3 py-2.5">
-            <div>
-              <p className="font-heading text-xs font-semibold text-white">Buyer &amp; Logistics Link</p>
-              <p className="font-mono text-[10px] text-slate-400">Direct Inquiry • Dispatch Route</p>
-            </div>
-            <span className="rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[10px] text-sky-300">
-              Matched
-            </span>
-          </div>
-        </div>
-
-        <p className="font-mono text-[10px] text-slate-400">
-          Direct farmer-to-buyer communication &amp; agri service coordination
         </p>
       </div>
     );

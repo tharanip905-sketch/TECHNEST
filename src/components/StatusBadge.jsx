@@ -1,7 +1,6 @@
 const STATUS_STYLES = {
   Completed: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300',
   Prototype: 'border-cyan-400/40 bg-cyan-500/15 text-cyan-300',
-  Concept: 'border-indigo-400/40 bg-indigo-500/15 text-indigo-300',
   'Demo Project': 'border-sky-400/40 bg-sky-500/15 text-sky-200',
   'Order Received': 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200',
   'Under Review': 'border-sky-400/40 bg-sky-500/15 text-sky-200',

@@ -184,8 +184,8 @@ export default function HomePage() {
 
               <div className="mt-10 grid grid-cols-3 gap-4 border-t border-slate-800/90 pt-6 sm:max-w-lg">
                 <div>
-                  <p className="font-display text-xl font-bold text-sky-300 sm:text-2xl">5</p>
-                  <p className="text-xs text-slate-400">Core Software Case Studies</p>
+                  <p className="font-display text-xl font-bold text-sky-300 sm:text-2xl">30+</p>
+                  <p className="text-xs text-slate-400">Software &amp; Web Projects</p>
                 </div>
                 <div>
                   <p className="font-display text-xl font-bold text-sky-300 sm:text-2xl">15</p>

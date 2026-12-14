@@ -19,7 +19,6 @@ export const ORDER_PROJECT_OPTIONS = [
   'E-commerce Website',
   'Student Attendance Management System',
   'Bakery Billing System',
-  'Agri Linkage',
   'Responsive Product Pricing Cards',
   'Custom Software',
   'Other Projects',
@@ -68,9 +67,6 @@ export function mapIncomingToOrderProject(incoming = '') {
   }
   if (lower.includes('bakery')) {
     return 'Bakery Billing System';
-  }
-  if (lower.includes('agri')) {
-    return 'Agri Linkage';
   }
   if (lower.includes('pricing')) {
     return 'Responsive Product Pricing Cards';

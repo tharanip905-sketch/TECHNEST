@@ -87,55 +87,5 @@ insert into public.projects (
   'Prototype',
   array['HTML', 'CSS', 'JavaScript'],
   '', '', '', false, 8
-),
-(
-  'agri-smartfarming',
-  'Agri SmartFarming',
-  'Smart agriculture concept platform exploring crop monitoring, resource insights, and farm guidance.',
-  'Agri SmartFarming is a digital agriculture concept aimed at helping growers review field conditions, irrigation insights, and seasonal crop planning from a unified dashboard.',
-  'AI & Smart Systems',
-  'Concept',
-  array['Concept Architecture (Stack Pending Confirmation)'],
-  '', '', '', true, 9
-),
-(
-  'scamshield-360',
-  'ScamShield 360',
-  'Digital safety and scam-awareness concept focused on threat verification and user protection workflows.',
-  'ScamShield 360 explores structured link/message verification cues, scam pattern education, and proactive digital safety alerts for everyday users.',
-  'Cybersecurity Concepts',
-  'Concept',
-  array['Concept Architecture (Stack Pending Confirmation)'],
-  '', '', '', true, 10
-),
-(
-  'ai-study-assistant',
-  'AI Study Assistant',
-  'Intelligent learning workspace concept designed for structured study plans, topic summaries, and Q&A.',
-  'AI Study Assistant is an educational technology concept built around guided study workflows, organized revision notes, and adaptive learning support.',
-  'AI & Smart Systems',
-  'Concept',
-  array['Concept Architecture (Stack Pending Confirmation)'],
-  '', '', '', true, 11
-),
-(
-  'pharmahub',
-  'PharmaHub',
-  'Digital pharmacy and healthcare inventory portal concept streamlining medicine lookup and availability.',
-  'PharmaHub explores a clean digital healthcare interface for medicine catalog browsing, prescription workflow support, and pharmacy coordination.',
-  'Web Platforms',
-  'Concept',
-  array['Concept Architecture (Stack Pending Confirmation)'],
-  '', '', '', false, 12
-),
-(
-  'kratos-26-doomsday-protocol',
-  'KRATOS 26 – Doomsday Protocol',
-  'Futuristic sci-fi mission interface and tactical protocol concept with high-contrast command visuals.',
-  'KRATOS 26 – Doomsday Protocol is a creative futuristic web/interactive concept featuring command-center aesthetics, scenario briefings, and immersive visual storytelling.',
-  'Interactive Apps',
-  'Concept',
-  array['Concept Architecture (Stack Pending Confirmation)'],
-  '', '', '', true, 13
 )
 on conflict (slug) do nothing;

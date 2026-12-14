@@ -15,7 +15,7 @@ const PILLARS = [
     icon: Compass,
     title: 'Our Mission',
     content:
-      'To empower individuals, startups, and growing organizations with reliable, responsive, and thoughtfully crafted digital solutions—turning early concepts and prototypes into polished online experiences.',
+      'To empower individuals, startups, and growing organizations with reliable, responsive, and thoughtfully crafted digital solutions—turning requirements and prototypes into polished online experiences.',
   },
   {
     icon: Eye,
@@ -42,8 +42,8 @@ const GOALS = [
   },
   {
     step: '02',
-    title: 'Advance Concept-to-Product Incubation',
-    desc: 'We nurture early-stage ideas—from smart agriculture and digital safety concepts to AI study tools—through honest prototyping and iteration.',
+    title: 'Advance Prototype-to-Product Incubation',
+    desc: 'We refine digital applications—from business billing and attendance systems to AI-assisted interfaces—through honest prototyping and iteration.',
   },
   {
     step: '03',
@@ -82,8 +82,8 @@ export default function AboutPage() {
             </h2>
             <p className="text-base leading-relaxed text-slate-300">
               From lightweight frontend utilities and responsive websites to multi-module digital
-              platforms and concept prototypes, TECHNEST approaches every project with clarity and
-              honesty—distinguishing live builds from prototypes and active concepts while keeping
+              platforms and custom applications, TECHNEST approaches every project with clarity and
+              honesty—distinguishing completed builds from prototypes and demo showcases while keeping
               every interaction responsive across mobile and desktop devices.
             </p>
             <div className="flex flex-wrap gap-3 pt-2">

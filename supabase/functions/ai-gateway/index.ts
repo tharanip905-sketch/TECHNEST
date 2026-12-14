@@ -22,7 +22,7 @@ Official Email: technestdigitals1625@gmail.com
 WhatsApp Business: +91 8270430051, +91 6382626967
 Services: Website Development, Frontend Development, Full-Stack Development, E-Commerce Website Development, Portfolio Website Development, UI/UX Design, Poster and Graphic Design, Custom Digital Solutions.
 Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only clarify client expectations; TECHNEST provides final custom quotations after reviewing full requirements.
-Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Agri SmartFarming (Concept), ScamShield 360 (Concept), AI Study Assistant (Concept), PharmaHub (Concept), KRATOS 26 – Doomsday Protocol (Concept).
+Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Responsive Product Pricing Cards, Bakery Billing System, AI Voice Assistant.
 `;
 
 function estimateCostUsd(model: string, promptTokens: number, completionTokens: number): number {
