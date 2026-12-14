@@ -101,7 +101,11 @@ export async function fetchPosters() {
     return { data: INITIAL_POSTERS, source: 'fallback-on-error', error: error.message };
   }
 
-  return { data: data || [], source: 'supabase', error: null };
+  return {
+    data: data && data.length > 0 ? data : INITIAL_POSTERS,
+    source: data && data.length > 0 ? 'supabase' : 'local-catalog',
+    error: null,
+  };
 }
 
 // ----------------------------------------------------------------------------

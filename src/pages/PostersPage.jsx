@@ -131,13 +131,21 @@ export default function PostersPage() {
                 key={poster.id || poster.title}
                 className="glass-panel-hover flex flex-col overflow-hidden rounded-2xl"
               >
-                <div className="group relative overflow-hidden">
+                <div className="group relative overflow-hidden bg-[#030712]">
                   {poster.image_url ? (
-                    <img
-                      src={poster.image_url}
-                      alt={poster.title}
-                      className="h-72 w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setActivePoster(poster)}
+                      className="block w-full focus:outline-none"
+                      aria-label={`View ${poster.title} full-size`}
+                    >
+                      <img
+                        src={poster.image_url}
+                        alt={poster.title}
+                        loading="lazy"
+                        className="h-72 w-full object-contain p-1.5 transition duration-500 group-hover:scale-[1.03]"
+                      />
+                    </button>
                   ) : (
                     <PlaceholderVisual
                       title={poster.title}

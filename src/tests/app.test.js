@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import ProjectOrderSuccessCard from '../components/ProjectOrderSuccessCard';
-import { INITIAL_PROJECTS } from '../data/initialCatalog';
+import { INITIAL_PROJECTS, INITIAL_POSTERS } from '../data/initialCatalog';
 import { SERVICES_LIST, BRAND_CONFIG } from '../config/siteConfig';
 import {
   OFFICIAL_CONTACT,
@@ -210,5 +210,13 @@ describe('TECHNEST Platform & Project Order Suite', () => {
     expect(getSeoMetaForPath('/admin/dashboard').robots).toBe('noindex, nofollow');
     expect(getSeoMetaForPath('/dashboard').robots).toBe('noindex, nofollow');
     expect(getSeoMetaForPath('/login').robots).toBe('noindex, nofollow');
+  });
+
+  it('includes all 10 uploaded project posters in INITIAL_POSTERS with valid image paths', () => {
+    expect(INITIAL_POSTERS).toHaveLength(10);
+    for (const poster of INITIAL_POSTERS) {
+      expect(poster.image_url).toMatch(/^\/images\/posters\/[a-z0-9-]+\.jpg$/);
+      expect(poster.downloadable).toBe(true);
+    }
   });
 });

@@ -674,41 +674,112 @@ export const INITIAL_WEBSITES = [
 
 export const POSTER_CATEGORIES = [
   'All',
+  'Project Showcase',
+  'Product Launch',
   'Brand Campaign',
   'Tech Event',
-  'Product Launch',
   'Social Creative',
 ];
 
 export const INITIAL_POSTERS = [
   {
     id: 'poster-1',
-    title: 'Brand Launch Poster Slot',
+    title: 'Live Weather Dashboard',
     description:
-      'Placeholder showcase slot for TECHNEST brand campaign artwork. Upload final high-resolution poster graphics via the Admin Dashboard.',
-    category: 'Brand Campaign',
-    image_url: '',
-    downloadable: false,
-    isPlaceholder: true,
+      'Real-time weather companion showcase poster featuring live temperature metrics, 5-day forecast cards, smart city search, and responsive dark glass UI.',
+    category: 'Project Showcase',
+    image_url: '/images/posters/weather-dashboard.jpg',
+    downloadable: true,
+    isPlaceholder: false,
   },
   {
     id: 'poster-2',
-    title: 'Tech Event Keynote Poster Slot',
+    title: 'Agri SmartFarming',
     description:
-      'Placeholder showcase slot for futuristic event and summit posters. Upload final poster files via the Admin Dashboard.',
-    category: 'Tech Event',
-    image_url: '',
-    downloadable: false,
-    isPlaceholder: true,
+      'Smart agriculture poster highlighting crop disease detection, real-time weather alerts, crop management, farmer marketplace, and React + Tailwind stack.',
+    category: 'Project Showcase',
+    image_url: '/images/posters/agri-smartfarming.jpg',
+    downloadable: true,
+    isPlaceholder: false,
   },
   {
     id: 'poster-3',
-    title: 'Digital Product Showcase Slot',
+    title: 'QuizMaster',
     description:
-      'Placeholder showcase slot for product announcement creatives and promotional visuals.',
+      'Interactive quiz platform poster highlighting multiple-choice challenges, instant feedback, progress indicators, score tracking, and 3D celebration effects.',
     category: 'Product Launch',
-    image_url: '',
-    downloadable: false,
-    isPlaceholder: true,
+    image_url: '/images/posters/quizmaster.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-4',
+    title: 'Quiz & Shopping All-in-One Web Project',
+    description:
+      'Dual-feature web showcase poster combining an interactive quiz flow with a dynamic product catalog, cart addition, price calculation, and modal checkout.',
+    category: 'Product Launch',
+    image_url: '/images/posters/quiz-shopping-web.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-5',
+    title: 'MediTask — Smart To-Do App',
+    description:
+      'Productivity web app poster presenting task management, deadlines, secure login & registration, and full-stack React, Node.js, and MongoDB architecture.',
+    category: 'Product Launch',
+    image_url: '/images/posters/meditask.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-6',
+    title: 'Tiply — Smart Tip Calculator',
+    description:
+      'Dark-themed bill-splitting and tip calculation poster showcasing custom percentages, per-person breakdown, and responsive React + Vite + Tailwind UI.',
+    category: 'Social Creative',
+    image_url: '/images/posters/tiply-tip-calculator.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-7',
+    title: 'Profile Card App',
+    description:
+      'Mobile UI poster highlighting a Flutter digital profile card with dark & light modes, interactive social links, and smooth animations.',
+    category: 'Brand Campaign',
+    image_url: '/images/posters/profile-card-app.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-8',
+    title: 'SecureBus AI',
+    description:
+      'Smart public transport assistant poster showcasing live bus tracking, crowd indicators, digital QR ticketing, trip planner, tap-to-pay, and offline schedules.',
+    category: 'Tech Event',
+    image_url: '/images/posters/securebus-ai.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-9',
+    title: 'Agri Lingae — Smart Market Link',
+    description:
+      'Farmer-focused agri-tech poster spotlighting voice assistant support, AI price prediction, market recommendations, and transport optimization.',
+    category: 'Brand Campaign',
+    image_url: '/images/posters/agri-lingae.jpg',
+    downloadable: true,
+    isPlaceholder: false,
+  },
+  {
+    id: 'poster-10',
+    title: 'SSAMS — Smart Student Attendance Management',
+    description:
+      'Connected campus attendance system poster featuring staff & student dashboards, AI attendance assistant, live attendance metrics, and automated parent SMS alerts.',
+    category: 'Tech Event',
+    image_url: '/images/posters/ssams-attendance.jpg',
+    downloadable: true,
+    isPlaceholder: false,
   },
 ];
