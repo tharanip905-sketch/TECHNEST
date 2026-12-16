@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import contactHandler from '../../api/contact';
 import resendVerificationHandler from '../../api/auth-resend-verification';
 import authLogHandler from '../../api/auth-log';
+import aiGatewayHandler from '../../api/ai-gateway';
 import ProjectOrderSuccessCard from '../components/ProjectOrderSuccessCard';
 import AdminLoginPage from '../pages/admin/AdminLoginPage';
 import AuthPage from '../pages/AuthPage';
@@ -704,6 +705,80 @@ describe('TECHNEST Platform & Project Order Suite', () => {
     );
     expect(resetHtml).toContain('Reset Password');
     expect(resetHtml).toContain('/images/technest-logo.jpg');
+  });
+
+  it('handles /api/ai-gateway with Vercel GEMINI_API_KEY and reports honest not_configured when absent', async () => {
+    const createMockRes = () => {
+      const state = { statusCode: 200, body: null, headers: {} };
+      return {
+        state,
+        setHeader(k, v) {
+          state.headers[k] = v;
+        },
+        status(code) {
+          state.statusCode = code;
+          return this;
+        },
+        json(payload) {
+          state.body = payload;
+          return this;
+        },
+      };
+    };
+
+    const origEnv = { ...process.env };
+    const origFetch = globalThis.fetch;
+    try {
+      delete process.env.GEMINI_API_KEY;
+      delete process.env.OPENAI_API_KEY;
+
+      const resMissing = createMockRes();
+      await aiGatewayHandler(
+        {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '127.0.0.21' },
+          body: { channel: 'voice-assistant', prompt: 'What services does TECHNEST offer?' },
+        },
+        resMissing
+      );
+      expect(resMissing.state.statusCode).toBe(200);
+      expect(resMissing.state.body.configured).toBe(false);
+      expect(resMissing.state.body.requiredCredentials).toContain('GEMINI_API_KEY or OPENAI_API_KEY');
+
+      process.env.GEMINI_API_KEY = 'mock-gemini-key';
+      globalThis.fetch = vi.fn(async (url) => {
+        expect(String(url)).toContain('generativelanguage.googleapis.com');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{ content: { parts: [{ text: 'TECHNEST builds websites and AI tools.' }] } }],
+            usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 8 },
+          }),
+        };
+      });
+
+      const resGemini = createMockRes();
+      await aiGatewayHandler(
+        {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '127.0.0.22' },
+          body: {
+            channel: 'voice-assistant',
+            language: 'English',
+            messages: [{ role: 'user', content: 'Tell me about TECHNEST.' }],
+          },
+        },
+        resGemini
+      );
+      expect(resGemini.state.statusCode).toBe(200);
+      expect(resGemini.state.body.configured).toBe(true);
+      expect(resGemini.state.body.provider).toBe('Gemini');
+      expect(resGemini.state.body.content).toBe('TECHNEST builds websites and AI tools.');
+    } finally {
+      process.env = origEnv;
+      globalThis.fetch = origFetch;
+    }
   });
 
   it('renders ContactPage without Reference ID generation or fields', () => {

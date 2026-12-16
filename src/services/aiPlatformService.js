@@ -13,7 +13,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
-import { auth, db, functionsBaseUrl, isFirebaseConfigured, storage } from '../firebase';
+import { auth, db, isFirebaseConfigured, storage } from '../firebase';
 
 async function getOptionalAuthHeader() {
   if (!auth?.currentUser) return {};
@@ -26,8 +26,56 @@ async function getOptionalAuthHeader() {
 }
 
 // ----------------------------------------------------------------------------
-// Unified Secure AI Gateway Client (Firebase Cloud Functions - zero keys in browser)
+// Unified Secure AI Gateway Client (Vercel Serverless /api/ai-gateway)
 // ----------------------------------------------------------------------------
+function parseAiGatewayPayload(resp, data) {
+  if (!resp.ok) {
+    return {
+      configured: data?.configured !== false,
+      rateLimited: Boolean(data?.rateLimited),
+      requiredCredentials: data?.requiredCredentials,
+      error: data?.error || data?.message || `AI Gateway returned HTTP ${resp.status}.`,
+    };
+  }
+
+  if (data?.error) {
+    return {
+      configured: Boolean(data.configured),
+      rateLimited: Boolean(data.rateLimited),
+      requiredCredentials: data.requiredCredentials,
+      error: data.error,
+    };
+  }
+
+  if (!data?.configured) {
+    return {
+      configured: false,
+      requiredCredentials: data?.requiredCredentials || ['GEMINI_API_KEY or OPENAI_API_KEY'],
+      error:
+        data?.message ||
+        'Backend AI API credentials are not configured in Vercel Environment Variables.',
+    };
+  }
+
+  const replyContent = String(data.content || '').trim();
+  if (!replyContent && !data.imageUrl) {
+    return {
+      configured: true,
+      error: 'The AI provider returned an empty response. Please try phrasing your question again.',
+    };
+  }
+
+  return {
+    configured: true,
+    provider: data.provider || 'Backend LLM',
+    model: data.model || '',
+    content: replyContent,
+    imageUrl: data.imageUrl || '',
+    promptTokens: data.promptTokens || 0,
+    completionTokens: data.completionTokens || 0,
+  };
+}
+
 export async function invokeAiGateway({
   channel = 'ai-tool',
   toolId = '',
@@ -37,111 +85,46 @@ export async function invokeAiGateway({
   mode = '',
   action = 'text',
 }) {
-  if (!isFirebaseConfigured || !functionsBaseUrl) {
-    return {
-      configured: false,
-      requiredCredentials: [
-        'VITE_FIREBASE_API_KEY',
-        'VITE_FIREBASE_PROJECT_ID',
-        'GEMINI_API_KEY or OPENAI_API_KEY (Firebase Functions secret)',
-      ],
-      error:
-        'Firebase frontend configuration (VITE_FIREBASE_*) is not set yet in .env.',
-    };
-  }
+  const payload = { channel, toolId, messages, prompt, language, mode, action };
+  const authHeader = await getOptionalAuthHeader();
 
   try {
-    const authHeader = await getOptionalAuthHeader();
-    const resp = await fetch(`${functionsBaseUrl}/aiGateway`, {
+    const resp = await fetch('/api/ai-gateway', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...authHeader,
       },
-      body: JSON.stringify({ channel, toolId, messages, prompt, language, mode, action }),
+      body: JSON.stringify(payload),
     });
 
     if (resp.status === 404) {
       return {
         configured: false,
-        requiredCredentials: ['Deploy Firebase Cloud Function (aiGateway) + GEMINI_API_KEY or OPENAI_API_KEY'],
+        requiredCredentials: ['GEMINI_API_KEY or OPENAI_API_KEY'],
         error:
-          'Firebase Cloud Function (aiGateway) is unreachable or has not been deployed yet.',
+          'AI Gateway endpoint (/api/ai-gateway) was not found on this server. Deploy to Vercel or run via Vercel Dev.',
       };
     }
 
     const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      return {
-        configured: data?.configured !== false,
-        rateLimited: Boolean(data?.rateLimited),
-        requiredCredentials: data?.requiredCredentials,
-        error: data?.error || data?.message || `AI Gateway returned HTTP ${resp.status}.`,
-      };
-    }
-
-    if (data?.error) {
-      return {
-        configured: Boolean(data.configured),
-        rateLimited: Boolean(data.rateLimited),
-        requiredCredentials: data.requiredCredentials,
-        error: data.error,
-      };
-    }
-
-    if (!data?.configured) {
-      return {
-        configured: false,
-        requiredCredentials: data?.requiredCredentials || ['GEMINI_API_KEY or OPENAI_API_KEY'],
-        error:
-          data?.message ||
-          'Backend AI API credentials are not configured on Firebase Cloud Functions (aiGateway).',
-      };
-    }
-
-    const replyContent = String(data.content || '').trim();
-    if (action !== 'image' && !replyContent) {
-      return {
-        configured: true,
-        error: 'The AI provider returned an empty response. Please try phrasing your question again.',
-      };
-    }
-
-    return {
-      configured: true,
-      provider: data.provider || 'Backend LLM',
-      model: data.model || '',
-      content: replyContent,
-      imageUrl: data.imageUrl || '',
-      promptTokens: data.promptTokens || 0,
-      completionTokens: data.completionTokens || 0,
-    };
+    return parseAiGatewayPayload(resp, data);
   } catch (err) {
     return {
       configured: false,
+      requiredCredentials: ['GEMINI_API_KEY or OPENAI_API_KEY'],
       error:
         err instanceof Error
-          ? `Unable to reach Firebase AI Gateway: ${err.message}`
+          ? `Unable to reach AI Gateway: ${err.message}`
           : 'Unexpected network error reaching AI Gateway.',
     };
   }
 }
 
 // ----------------------------------------------------------------------------
-// Voice TTS Playback (Firebase Cloud TTS + Reliable Browser Web Speech TTS)
+// Voice TTS Playback (Browser Web Speech Synthesis: English, Tamil & Tanglish)
 // ----------------------------------------------------------------------------
-let activeAudioElement = null;
-
 export function stopAiVoice() {
-  if (activeAudioElement) {
-    try {
-      activeAudioElement.pause();
-      activeAudioElement.currentTime = 0;
-    } catch {
-      // ignore
-    }
-    activeAudioElement = null;
-  }
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
@@ -157,34 +140,6 @@ export async function speakAiVoice({ text, language = 'English', onStart, onEnd 
   if (!cleanText) {
     onEnd?.();
     return;
-  }
-
-  if (isFirebaseConfigured && functionsBaseUrl) {
-    try {
-      const resp = await fetch(`${functionsBaseUrl}/aiTts`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: cleanText, language }),
-      });
-      const data = await resp.json().catch(() => ({}));
-      if (resp.ok && data?.configured && data?.audioBase64) {
-        const audio = new Audio(`data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`);
-        activeAudioElement = audio;
-        audio.onplay = () => onStart?.();
-        audio.onended = () => {
-          activeAudioElement = null;
-          onEnd?.();
-        };
-        audio.onerror = () => {
-          activeAudioElement = null;
-          onEnd?.();
-        };
-        await audio.play();
-        return;
-      }
-    } catch {
-      // Fall back cleanly to browser Web Speech synthesis
-    }
   }
 
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {

@@ -1,0 +1,264 @@
+import { checkRateLimit, getClientIp, readJsonBody } from './_utils.js';
+
+const TECHNEST_KNOWLEDGE_CONTEXT = `
+Brand: TECHNEST (Tagline: INNOVATE NOW)
+Concept: Creative Technology, Digital Innovation and Web Development.
+Official Email: technestdigitals1625@gmail.com
+WhatsApp Business: +91 8270430051, +91 6382626967
+Core Services: Website Development, Custom Software Development, UI/UX Design, E-Commerce Website Development, AI-Powered Solutions, Website Maintenance.
+Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only clarify expectations; TECHNEST provides final custom quotations after reviewing full requirements.
+Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Bakery Billing System, Agri Linkage, Responsive Product Pricing Cards, AI Voice Assistant.
+`;
+
+function buildSystemInstruction({ language = 'English', toolId = '' }) {
+  const langInstruction =
+    language === 'Tamil'
+      ? 'Respond naturally in clear Tamil script (தமிழ்).'
+      : language === 'Tanglish'
+        ? 'Respond naturally in conversational Tanglish (Tamil written in English/Latin letters mixed naturally with English tech terms).'
+        : 'Respond naturally in concise, clear English.';
+
+  const roleMap = {
+    'ai-project-assistant':
+      'You are the TECHNEST AI Project Assistant. Convert the client idea into structured functional requirements, user roles, recommended tech stack, and acceptance criteria.',
+    'ai-website-builder':
+      'You are the TECHNEST AI Website Planner. Produce a clear page-by-page sitemap, homepage section breakdown, responsive UX priorities, and conversion CTAs.',
+    'ai-design-assistant':
+      'You are the TECHNEST AI Design Assistant. Recommend realistic enterprise typography hierarchy, dark/navy + electric-blue palette tokens, layout spacing, and WCAG accessibility guidelines.',
+    'ai-project-planner':
+      'You are the TECHNEST AI Project Estimator. Provide a phased engineering breakdown, sprint milestones, integration risks, and approximate timeline drivers. Never quote fixed dollar/INR prices—explain TECHNEST issues formal quotations after review.',
+    'ai-chat-assistant':
+      'You are the TECHNEST AI Client Support Assistant. Answer service, workflow, hosting, maintenance, and project onboarding questions accurately.',
+  };
+
+  const rolePrompt =
+    roleMap[String(toolId)] ||
+    'You are the TECHNEST AI Voice & Service Assistant. Keep spoken responses concise (2-5 clear sentences) unless asked for detailed steps. If the user describes a project requirement, summarize it clearly and encourage submitting it on the Project Requirement Form (/order-project) or connecting via WhatsApp.';
+
+  return [rolePrompt, TECHNEST_KNOWLEDGE_CONTEXT, langInstruction].join('\n\n');
+}
+
+function normalizeMessages(rawMessages, fallbackPrompt) {
+  const cleaned = (Array.isArray(rawMessages) ? rawMessages : [])
+    .map((m) => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m?.content || '').trim(),
+    }))
+    .filter((m) => m.content.length > 0);
+
+  if (cleaned.length === 0 && String(fallbackPrompt || '').trim()) {
+    cleaned.push({ role: 'user', content: String(fallbackPrompt || '').trim() });
+  }
+
+  while (cleaned.length > 0 && cleaned[0].role === 'assistant') {
+    cleaned.shift();
+  }
+
+  const merged = [];
+  for (const msg of cleaned) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.role === msg.role) {
+      prev.content = `${prev.content}\n${msg.content}`;
+    } else {
+      merged.push({ role: msg.role, content: msg.content });
+    }
+  }
+  return merged;
+}
+
+async function callGeminiText(apiKey, systemInstruction, messages) {
+  const contents = messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: String(m.content || '') }],
+  }));
+
+  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastError = 'Gemini request failed.';
+
+  for (const modelName of modelsToTry) {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+        }),
+      }
+    );
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      lastError = data?.error?.message || `Gemini API error (${resp.status})`;
+      if (resp.status === 404 || resp.status === 400) continue;
+      throw new Error(lastError);
+    }
+
+    const text =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text)
+        .filter(Boolean)
+        .join('\n') || '';
+
+    if (!text.trim()) {
+      lastError = `${modelName} returned an empty response.`;
+      continue;
+    }
+
+    const usage = data?.usageMetadata || {};
+    return {
+      model: modelName,
+      provider: 'Gemini',
+      content: text.trim(),
+      promptTokens: Number(usage.promptTokenCount || 0),
+      completionTokens: Number(usage.candidatesTokenCount || 0),
+    };
+  }
+
+  throw new Error(lastError);
+}
+
+async function callOpenAIText(apiKey, systemInstruction, messages) {
+  const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: systemInstruction },
+        ...messages.map((m) => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: String(m.content || ''),
+        })),
+      ],
+    }),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error?.message || `OpenAI API error (${resp.status})`);
+  }
+
+  const text = String(data?.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('OpenAI returned an empty response.');
+
+  return {
+    model: 'gpt-4o-mini',
+    provider: 'OpenAI',
+    content: text,
+    promptTokens: Number(data?.usage?.prompt_tokens || 0),
+    completionTokens: Number(data?.usage?.completion_tokens || 0),
+  };
+}
+
+async function callOpenAIImage(apiKey, prompt) {
+  const resp = await fetch('https://api.openai.com/v1/images/generations', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'dall-e-3',
+      prompt,
+      n: 1,
+      size: '1024x1024',
+    }),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    throw new Error(data?.error?.message || `OpenAI Image API error (${resp.status})`);
+  }
+
+  return {
+    model: 'dall-e-3',
+    provider: 'OpenAI Images',
+    imageUrl: data?.data?.[0]?.url || '',
+    content: data?.data?.[0]?.revised_prompt || 'Image generated successfully.',
+    promptTokens: 0,
+    completionTokens: 0,
+  };
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ configured: false, error: 'Method not allowed.' });
+  }
+
+  try {
+    const clientIp = getClientIp(req);
+    const rate = checkRateLimit(`ai-gateway:${clientIp}`, { windowMs: 60_000, max: 20 });
+    if (!rate.allowed) {
+      return res.status(429).json({
+        configured: true,
+        rateLimited: true,
+        error: `Rate limit reached. Please wait ${rate.retryAfterSec}s before sending another AI request.`,
+      });
+    }
+
+    const body = await readJsonBody(req);
+    const {
+      toolId = '',
+      messages = [],
+      prompt = '',
+      language = 'English',
+      action = 'text',
+    } = body;
+
+    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+    const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
+
+    if (!geminiKey && !openaiKey) {
+      return res.status(200).json({
+        configured: false,
+        requiredCredentials: ['GEMINI_API_KEY or OPENAI_API_KEY'],
+        message:
+          'No LLM API key (GEMINI_API_KEY or OPENAI_API_KEY) is configured in Vercel Environment Variables.',
+      });
+    }
+
+    if (action === 'image') {
+      if (!openaiKey) {
+        return res.status(200).json({
+          configured: false,
+          requiredCredentials: ['OPENAI_API_KEY'],
+          message: 'AI Image Generation requires OPENAI_API_KEY in Vercel Environment Variables.',
+        });
+      }
+      const cleanPrompt = String(prompt || '').trim();
+      if (!cleanPrompt) {
+        return res.status(400).json({ configured: true, error: 'Image prompt cannot be empty.' });
+      }
+      const imgResult = await callOpenAIImage(openaiKey, cleanPrompt);
+      return res.status(200).json({ configured: true, ...imgResult });
+    }
+
+    const normalizedMessages = normalizeMessages(messages, prompt);
+    if (normalizedMessages.length === 0) {
+      return res.status(400).json({
+        configured: true,
+        error: 'Please enter a message or question before sending.',
+      });
+    }
+
+    const systemInstruction = buildSystemInstruction({ language, toolId });
+    const result = geminiKey
+      ? await callGeminiText(geminiKey, systemInstruction, normalizedMessages)
+      : await callOpenAIText(openaiKey, systemInstruction, normalizedMessages);
+
+    return res.status(200).json({ configured: true, ...result });
+  } catch (err) {
+    return res.status(500).json({
+      configured: true,
+      error: err instanceof Error ? err.message : 'Unexpected server error in AI Gateway.',
+    });
+  }
+}
