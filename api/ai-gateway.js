@@ -72,7 +72,7 @@ async function callGeminiText(apiKey, systemInstruction, messages) {
     parts: [{ text: String(m.content || '') }],
   }));
 
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
   let lastError = 'Gemini request failed.';
 
   for (const modelName of modelsToTry) {
