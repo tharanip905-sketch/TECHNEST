@@ -97,5 +97,20 @@ All AI voice/assistant features route through `supabase/functions/ai-gateway/ind
 - **SPA Rewrite**: All routes rewrite to `/index.html` so direct URLs and page refreshes on `/projects`, `/services`, `/order-project`, `/contact`, etc. work without 404 errors.
 
 Configure these Environment Variables in **Vercel → Project → Settings → Environment Variables**:
-- `VITE_SUPABASE_URL`
-- `VITE_SUPABASE_ANON_KEY`
+- **Frontend (`VITE_*`)**:
+  - `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`, `VITE_FIREBASE_MEASUREMENT_ID`
+  - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+  - `VITE_PUBLIC_SITE_URL` *(set `https://technestdigital.vercel.app` in Vercel Production so password recovery redirects to `https://technestdigital.vercel.app/reset-password`; keep unset locally so local dev stays separate)*
+- **Server-side Secrets (Vercel Serverless Functions `/api/contact` & `/api/auth-resend-verification`)**:
+  - `RESEND_API_KEY` — Resend API key from https://resend.com/api-keys
+  - `FROM_EMAIL` — Verified sender (e.g. `TECHNEST <noreply@yourdomain.com>` or `TECHNEST <onboarding@resend.dev>` for Resend test account email)
+  - `CONTACT_RECIPIENT_EMAIL` — Admin recipient (`technestdigitals1625@gmail.com`)
+  - `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` — From Supabase Project Settings → API (never expose `service_role` in `VITE_*`)
+  - `FIREBASE_SERVICE_ACCOUNT_JSON` — Optional Firebase Admin SDK service account JSON from Firebase Console → Project Settings → Service Accounts (enables email-only Resend Verification via Resend API)
+
+### Supabase & Firebase Password Recovery Redirect Setup
+1. In **Supabase Dashboard → `tkdasfgbsuhxqcxgdwsw` → Authentication → URL Configuration**:
+   - Set **Site URL** to `https://technestdigital.vercel.app` (remove `http://localhost:3000`).
+   - Under **Redirect URLs**, add `https://technestdigital.vercel.app/reset-password` (and keep `http://localhost:5173/reset-password` for local development only if testing locally).
+2. In **Firebase Console (`technest-b9926`) → Authentication → Settings → Authorized domains**, add `technestdigital.vercel.app` (and `localhost`).
+3. In **Firebase Console → Authentication → Templates → SMTP settings**, configure Resend SMTP (`smtp.resend.com`, port `465` SSL or `587` TLS, username `resend`, password `<RESEND_API_KEY>`, verified sender email) so Firebase signup verification & password reset emails deliver reliably.

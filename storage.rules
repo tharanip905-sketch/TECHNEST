@@ -1,0 +1,52 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (request.auth.token.admin == true || request.auth.token.role == 'admin');
+    }
+
+    // Public project & poster media (admin write only)
+    match /projects/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /posters/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /uploads/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Project order attachments submitted by public visitors (<= 10 MB, create only)
+    match /order-uploads/{orderCode}/{fileName} {
+      allow create: if request.resource != null && request.resource.size <= 10 * 1024 * 1024;
+      allow read: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    // Per-user uploads (owner read/write, <= 10 MB)
+    match /user-uploads/{userId}/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size <= 10 * 1024 * 1024;
+      allow delete: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

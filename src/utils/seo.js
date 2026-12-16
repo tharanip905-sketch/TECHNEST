@@ -67,7 +67,8 @@ const ROUTE_META_MAP = [
       path.startsWith('/admin') ||
       path === '/dashboard' ||
       path === '/login' ||
-      path === '/register',
+      path === '/register' ||
+      path === '/reset-password',
     title: 'Account & Portal | TECHNEST',
     description: 'Protected TECHNEST portal.',
     robots: 'noindex, nofollow',

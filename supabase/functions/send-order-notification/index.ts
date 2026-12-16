@@ -148,6 +148,85 @@ function buildCustomerConfirmationHtml(order: Record<string, any>): string {
   `;
 }
 
+function buildContactMessageHtml(contact: {
+  name: string;
+  email: string;
+  phone: string;
+  service: string;
+  message: string;
+  submittedAt: string;
+}): string {
+  const formattedDate = new Date(contact.submittedAt).toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
+
+  return `
+    <div style="font-family: 'Segoe UI', Arial, sans-serif; background:#020409; color:#e2e8f0; padding:28px; max-width:680px; margin:0 auto; border:1px solid #00e5ff33; border-radius:14px;">
+      <div style="border-bottom:1px solid #00e5ff44; padding-bottom:16px; margin-bottom:20px;">
+        <h1 style="margin:0; font-size:22px; color:#00e5ff; letter-spacing:2px;">TECHNEST — INNOVATE NOW</h1>
+        <p style="margin:6px 0 0; font-size:14px; color:#94a3b8;">New Contact Us Message</p>
+      </div>
+
+      <table style="width:100%; border-collapse:collapse; margin-bottom:20px; background:#071022; border-radius:10px; overflow:hidden;">
+        <tr>
+          <td style="padding:10px 14px; font-size:13px; color:#94a3b8; width:170px;"><strong>Customer Name:</strong></td>
+          <td style="padding:10px 14px; font-size:13px; color:#f8fafc;">${escapeHtml(contact.name)}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px; font-size:13px; color:#94a3b8;"><strong>Email Address:</strong></td>
+          <td style="padding:10px 14px; font-size:13px;"><a href="mailto:${escapeHtml(contact.email)}" style="color:#00e5ff; text-decoration:underline;">${escapeHtml(contact.email)}</a></td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px; font-size:13px; color:#94a3b8;"><strong>Phone Number:</strong></td>
+          <td style="padding:10px 14px; font-size:13px; color:#34d399;">${escapeHtml(contact.phone)}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px; font-size:13px; color:#94a3b8;"><strong>Service Interested In:</strong></td>
+          <td style="padding:10px 14px; font-size:13px; color:#38bdf8;"><strong>${escapeHtml(contact.service)}</strong></td>
+        </tr>
+        <tr>
+          <td style="padding:10px 14px; font-size:13px; color:#94a3b8;"><strong>Submitted At:</strong></td>
+          <td style="padding:10px 14px; font-size:13px; color:#f8fafc;">${escapeHtml(formattedDate)} (${escapeHtml(contact.submittedAt)})</td>
+        </tr>
+      </table>
+
+      <div style="background:#081226; border:1px solid #00e5ff33; border-radius:10px; padding:16px 18px;">
+        <p style="margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:1.2px; color:#38bdf8;"><strong>Customer Message</strong></p>
+        <p style="margin:0; font-size:14px; line-height:1.65; color:#f1f5f9; white-space:pre-wrap;">${escapeHtml(contact.message)}</p>
+      </div>
+
+      <p style="margin:18px 0 0; font-size:12px; color:#94a3b8;">
+        Click <strong>Reply</strong> in your inbox to respond directly to ${escapeHtml(contact.name)} (${escapeHtml(contact.email)}).
+      </p>
+    </div>
+  `;
+}
+
+function buildContactMessageText(contact: {
+  name: string;
+  email: string;
+  phone: string;
+  service: string;
+  message: string;
+  submittedAt: string;
+}): string {
+  return [
+    'TECHNEST — INNOVATE NOW',
+    'New Contact Us Message',
+    '',
+    `Customer Name: ${contact.name}`,
+    `Customer Email Address: ${contact.email}`,
+    `Customer Phone Number: ${contact.phone}`,
+    `Service Interested In: ${contact.service}`,
+    `Submission Date and Time: ${contact.submittedAt}`,
+    '',
+    'Customer Message:',
+    contact.message,
+  ].join('\n');
+}
+
 function buildStatusUpdateHtml(order: Record<string, any>): string {
   return `
     <div style="font-family: 'Segoe UI', Arial, sans-serif; background:#020409; color:#f1f5f9; padding:28px; max-width:640px; margin:0 auto; border:1px solid #00e5ff33; border-radius:14px;">
@@ -233,7 +312,187 @@ serve(async (req) => {
       );
     }
 
-    const { orderCode, mode = 'initial', forceRetry = false } = await req.json();
+    const body = await req.json();
+    const { orderCode, mode = 'initial', forceRetry = false } = body;
+
+    if (mode === 'contact') {
+      const adminClient = createClient(supabaseUrl, serviceRoleKey);
+      const name = String(body.name || '').trim();
+      const email = String(body.email || '').trim();
+      const phone = String(body.phone || '').trim();
+      const service = String(body.service || '').trim();
+      const message = String(body.message || '').trim();
+      const submissionKey = String(body.submissionKey || '').trim();
+      const submittedAt = String(body.submittedAt || new Date().toISOString()).trim();
+
+      if (!name || name.length < 2 || !email || !phone || !service || !message || message.length < 10) {
+        return new Response(
+          JSON.stringify({
+            saved: false,
+            adminEmailStatus: 'failed',
+            reason: 'Please complete all required contact form fields.',
+          }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (submissionKey) {
+        const { data: existingByKey } = await adminClient
+          .from('project_orders')
+          .select('id, admin_email_status, email_error, created_at')
+          .eq('submission_key', submissionKey)
+          .maybeSingle();
+
+        if (existingByKey) {
+          return new Response(
+            JSON.stringify({
+              saved: true,
+              duplicatePrevented: true,
+              submittedAt: existingByKey.created_at || submittedAt,
+              adminEmailStatus: existingByKey.admin_email_status || 'sent',
+              reason: existingByKey.email_error || '',
+            }),
+            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+      }
+
+      const twoMinutesAgo = new Date(Date.now() - 120_000).toISOString();
+      const { data: recentDuplicate } = await adminClient
+        .from('project_orders')
+        .select('id, admin_email_status, email_error, created_at')
+        .eq('customer_email', email)
+        .eq('project_description', message)
+        .gte('created_at', twoMinutesAgo)
+        .limit(1)
+        .maybeSingle();
+
+      if (recentDuplicate) {
+        return new Response(
+          JSON.stringify({
+            saved: true,
+            duplicatePrevented: true,
+            submittedAt: recentDuplicate.created_at || submittedAt,
+            adminEmailStatus: recentDuplicate.admin_email_status || 'sent',
+            reason: recentDuplicate.email_error || '',
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const { data: insertedRow, error: insertError } = await adminClient
+        .from('project_orders')
+        .insert([
+          {
+            order_code: null,
+            submission_key: submissionKey || null,
+            customer_name: name,
+            whatsapp_number: phone,
+            customer_email: email,
+            selected_project: service,
+            project_title: `${service} Contact Message`,
+            project_description: message,
+            required_features: [],
+            preferred_tech: '',
+            reference_link: '',
+            uploaded_files: [],
+            expected_budget: '',
+            preferred_completion_date: '',
+            additional_requirements: 'Submitted via Contact Page (Send a Message)',
+            order_status: 'Order Received',
+            quotation_notes: '',
+            internal_notes: '',
+            admin_email_status: 'pending',
+            customer_email_status: 'not_configured',
+            email_error: '',
+          },
+        ])
+        .select('id, created_at')
+        .single();
+
+      if (insertError || !insertedRow) {
+        return new Response(
+          JSON.stringify({
+            saved: false,
+            adminEmailStatus: 'failed',
+            reason: insertError?.message || 'Unable to save contact message to database.',
+          }),
+          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (!resendApiKey) {
+        const reason = 'Transactional email provider secret (RESEND_API_KEY) is not configured.';
+        await adminClient
+          .from('project_orders')
+          .update({
+            admin_email_status: 'not_configured',
+            email_error: reason,
+          })
+          .eq('id', insertedRow.id);
+
+        return new Response(
+          JSON.stringify({
+            saved: true,
+            submittedAt: insertedRow.created_at || submittedAt,
+            adminEmailStatus: 'not_configured',
+            reason,
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      let adminEmailStatus = 'sent';
+      let emailError = '';
+      try {
+        await sendViaResend({
+          apiKey: resendApiKey,
+          from: fromEmail,
+          to: OFFICIAL_RECIPIENT_EMAILS,
+          replyTo: email,
+          subject: `New Contact Message from ${name} – TECHNEST`,
+          html: buildContactMessageHtml({
+            name,
+            email,
+            phone,
+            service,
+            message,
+            submittedAt: insertedRow.created_at || submittedAt,
+          }),
+          text: buildContactMessageText({
+            name,
+            email,
+            phone,
+            service,
+            message,
+            submittedAt: insertedRow.created_at || submittedAt,
+          }),
+        });
+      } catch (err) {
+        adminEmailStatus = 'failed';
+        emailError = err instanceof Error ? err.message : String(err);
+      }
+
+      await adminClient
+        .from('project_orders')
+        .update({
+          admin_email_status: adminEmailStatus,
+          email_error: emailError,
+          email_sent_at: adminEmailStatus === 'sent' ? new Date().toISOString() : null,
+        })
+        .eq('id', insertedRow.id);
+
+      return new Response(
+        JSON.stringify({
+          saved: true,
+          submittedAt: insertedRow.created_at || submittedAt,
+          adminEmailStatus,
+          reason: emailError,
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     if (!orderCode || typeof orderCode !== 'string') {
       return new Response(
         JSON.stringify({ reason: 'Missing orderCode.' }),

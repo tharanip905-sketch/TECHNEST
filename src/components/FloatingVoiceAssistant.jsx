@@ -295,7 +295,14 @@ export default function FloatingVoiceAssistant() {
                   <button
                     key={lang.id}
                     type="button"
-                    onClick={() => setLanguage(lang.id)}
+                    onClick={() => {
+                      handleStopVoice();
+                      if (listening) {
+                        recognitionRef.current?.stop();
+                        setListening(false);
+                      }
+                      setLanguage(lang.id);
+                    }}
                     className={`rounded-lg px-2.5 py-1 font-mono text-[10px] font-semibold transition ${
                       language === lang.id
                         ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400'

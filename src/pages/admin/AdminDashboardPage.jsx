@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Bot,
@@ -22,7 +23,7 @@ import {
   fetchAdminProjects,
   fetchPosters,
   fetchProjectOrders,
-  seedInitialCatalogToSupabase,
+  seedInitialCatalogToFirestore,
 } from '../../services/dataService';
 import {
   fetchAiUsageAdmin,
@@ -54,7 +55,9 @@ const TABS = [
 ];
 
 export default function AdminDashboardPage() {
-  const { user, signOut } = useAuth();
+  const { adminUser, user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const currentAdmin = adminUser || user;
   const [activeTab, setActiveTab] = useState('overview');
 
   const [projects, setProjects] = useState([]);
@@ -89,8 +92,8 @@ export default function AdminDashboardPage() {
           fetchAllUserFilesAdmin().catch(() => []),
           fetchSiteContent(),
         ]);
-      setProjects(pRes.source === 'supabase' ? pRes.data : []);
-      setPosters(poRes.source === 'supabase' ? poRes.data : []);
+      setProjects(pRes.source === 'firestore' ? pRes.data : []);
+      setPosters(poRes.source === 'firestore' ? poRes.data : []);
       setOrders(ordData);
       setUsers(uData);
       setUsageLogs(logData);
@@ -110,8 +113,8 @@ export default function AdminDashboardPage() {
   const handleSeed = async () => {
     setSeeding(true);
     try {
-      await seedInitialCatalogToSupabase();
-      notify('success', 'Imported starter projects into Supabase.');
+      await seedInitialCatalogToFirestore();
+      notify('success', 'Imported starter projects, posters & AI tools into Cloud Firestore.');
       await loadAll();
     } catch (err) {
       notify('error', err.message);
@@ -154,7 +157,7 @@ export default function AdminDashboardPage() {
               Admin Dashboard
             </h1>
             <p className="mt-1 text-xs text-slate-400">
-              Signed in as <span className="font-mono text-cyan-300">{user?.email}</span>
+              Signed in as <span className="font-mono text-cyan-300">{currentAdmin?.email}</span>
             </p>
           </div>
         </div>
@@ -171,7 +174,10 @@ export default function AdminDashboardPage() {
           </button>
           <button
             type="button"
-            onClick={signOut}
+            onClick={async () => {
+              await signOut();
+              navigate('/admin/login', { replace: true });
+            }}
             className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2 font-heading text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
           >
             <LogOut className="h-3.5 w-3.5" />
@@ -239,10 +245,10 @@ export default function AdminDashboardPage() {
                 <Database className="mt-0.5 h-5 w-5 shrink-0 text-cyan-400" />
                 <div>
                   <h2 className="font-heading text-base font-bold text-white">
-                    Seed Starter Catalog into Supabase
+                    Seed Starter Catalog into Cloud Firestore
                   </h2>
                   <p className="mt-1 text-xs text-slate-400">
-                    Import the starter TECHNEST projects into Supabase in one click.
+                    Import starter TECHNEST projects, posters &amp; settings into Firestore in one click.
                   </p>
                 </div>
               </div>
@@ -263,7 +269,7 @@ export default function AdminDashboardPage() {
               <p className="mt-1 text-xs text-slate-400">
                 Centralized brand contact channels configured in{' '}
                 <code className="text-cyan-300">src/config/contactConfig.js</code> and{' '}
-                <code className="text-cyan-300">send-order-notification</code>.
+                <code className="text-cyan-300">sendOrderNotification</code>.
               </p>
               <div className="mt-4 grid gap-4 text-xs sm:grid-cols-2">
                 <div className="rounded-xl border border-cyan-500/20 bg-[#040914] p-4">

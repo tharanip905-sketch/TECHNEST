@@ -52,7 +52,7 @@ export default defineConfig({
           three: ['three', '@react-three/fiber', '@react-three/drei'],
           motion: ['framer-motion'],
           router: ['react-router-dom'],
-          supabase: ['@supabase/supabase-js'],
+          firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/storage'],
         },
       },
     },

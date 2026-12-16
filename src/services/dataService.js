@@ -1,19 +1,24 @@
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import {
-  INITIAL_PROJECTS,
-  INITIAL_POSTERS,
-} from '../data/initialCatalog';
-import {
-  generateOrderCode,
-  validateOrderFile,
-} from '../utils/validation';
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { auth, db, functionsBaseUrl, isFirebaseConfigured, storage } from '../firebase';
+import { INITIAL_POSTERS, INITIAL_PROJECTS } from '../data/initialCatalog';
+import { generateOrderCode, validateOrderFile } from '../utils/validation';
 
-const STORAGE_BUCKET = 'technest-media';
-
-function requireSupabase() {
-  if (!isSupabaseConfigured || !supabase) {
+function requireFirebase() {
+  if (!isFirebaseConfigured || !db) {
     throw new Error(
-      'Supabase backend is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file and run supabase/schema.sql.'
+      'Firebase backend is not configured yet. Please add your VITE_FIREBASE_* keys to .env and deploy firestore.rules.'
     );
   }
 }
@@ -28,6 +33,21 @@ export function slugify(text) {
   );
 }
 
+async function getFirebaseBearerHeaders() {
+  const headers = { 'Content-Type': 'application/json' };
+  if (auth?.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+    } catch {
+      // ignore if token unavailable
+    }
+  }
+  return headers;
+}
+
 // ----------------------------------------------------------------------------
 // Public Catalog Reads (Local Case Studies & Starter Catalog on Public Pages)
 // ----------------------------------------------------------------------------
@@ -40,51 +60,56 @@ export async function fetchProjectBySlug(slug) {
   return { data: found, source: 'local-catalog', error: null };
 }
 
-// Optional Admin-only Projects table read (handles missing public.projects cleanly)
 export async function fetchAdminProjects() {
-  if (!isSupabaseConfigured || !supabase) {
+  if (!isFirebaseConfigured || !db) {
     return { data: [], source: 'local-catalog', error: null };
   }
 
-  const { data, error } = await supabase
-    .from('projects')
-    .select('*')
-    .order('sort_order', { ascending: true })
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    return { data: [], source: 'schema-unavailable', error: error.message };
+  try {
+    const q = query(collection(db, 'projects'), orderBy('sort_order', 'asc'));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return { data: items, source: 'firestore', error: null };
+  } catch (err) {
+    return {
+      data: [],
+      source: 'firestore-unavailable',
+      error: err instanceof Error ? err.message : 'Unable to load projects from Firestore.',
+    };
   }
-
-  return { data: data || [], source: 'supabase', error: null };
 }
 
 export async function fetchPosters() {
-  if (!isSupabaseConfigured || !supabase) {
+  if (!isFirebaseConfigured || !db) {
     return { data: INITIAL_POSTERS, source: 'local-catalog', error: null };
   }
 
-  const { data, error } = await supabase
-    .from('posters')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    return { data: INITIAL_POSTERS, source: 'fallback-on-error', error: error.message };
+  try {
+    const q = query(collection(db, 'posters'), orderBy('created_at', 'desc'));
+    const snap = await getDocs(q);
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    return {
+      data: items.length > 0 ? items : INITIAL_POSTERS,
+      source: items.length > 0 ? 'firestore' : 'local-catalog',
+      error: null,
+    };
+  } catch (err) {
+    return {
+      data: INITIAL_POSTERS,
+      source: 'fallback-on-error',
+      error: err instanceof Error ? err.message : 'Unable to load posters from Firestore.',
+    };
   }
-
-  return {
-    data: data && data.length > 0 ? data : INITIAL_POSTERS,
-    source: data && data.length > 0 ? 'supabase' : 'local-catalog',
-    error: null,
-  };
 }
 
 // ----------------------------------------------------------------------------
-// Project Order Attachments, Creation, Tracking & Notifications
+// Project Order Attachments, Creation & Cloud Function Email Notifications
 // ----------------------------------------------------------------------------
 export async function uploadOrderAttachment(file, orderCode) {
-  requireSupabase();
+  requireFirebase();
+  if (!storage) {
+    throw new Error('Firebase Storage is not initialized.');
+  }
   const check = validateOrderFile(file);
   if (!check.valid) {
     throw new Error(check.error);
@@ -92,21 +117,18 @@ export async function uploadOrderAttachment(file, orderCode) {
 
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const objectPath = `order-uploads/${orderCode}/${Date.now()}-${safeName}`;
+  const targetRef = storageRef(storage, objectPath);
 
-  const { error: uploadError } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(objectPath, file, { cacheControl: '3600', upsert: false });
+  await uploadBytes(targetRef, file, {
+    contentType: file.type || 'application/octet-stream',
+  });
+  const url = await getDownloadURL(targetRef);
 
-  if (uploadError) {
-    throw new Error(`Failed to upload "${file.name}": ${uploadError.message}`);
-  }
-
-  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(objectPath);
   return {
     name: file.name,
     size: file.size,
     type: file.type || 'application/octet-stream',
-    url: data.publicUrl,
+    url,
   };
 }
 
@@ -114,24 +136,28 @@ async function triggerOrderEmailNotification(
   orderCode,
   { mode = 'initial', forceRetry = false } = {}
 ) {
-  if (!supabase) {
+  if (!isFirebaseConfigured || !functionsBaseUrl) {
     return {
       adminEmailStatus: 'not_configured',
       customerEmailStatus: 'not_configured',
-      reason: 'Supabase client is not configured.',
+      reason: 'Firebase Cloud Functions endpoint is not configured.',
     };
   }
 
   try {
-    const { data, error } = await supabase.functions.invoke('send-order-notification', {
-      body: { orderCode, mode, forceRetry },
+    const headers = await getFirebaseBearerHeaders();
+    const resp = await fetch(`${functionsBaseUrl}/sendOrderNotification`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ orderCode, mode, forceRetry }),
     });
+    const data = await resp.json().catch(() => ({}));
 
-    if (error) {
+    if (!resp.ok) {
       return {
         adminEmailStatus: 'failed',
         customerEmailStatus: 'failed',
-        reason: error.message || 'Email notification service is unreachable or not deployed yet.',
+        reason: data?.reason || `Email service returned HTTP ${resp.status}.`,
       };
     }
 
@@ -144,13 +170,93 @@ async function triggerOrderEmailNotification(
     return {
       adminEmailStatus: 'failed',
       customerEmailStatus: 'failed',
-      reason: err instanceof Error ? err.message : 'Unable to reach email notification service.',
+      reason: err instanceof Error ? err.message : 'Unable to reach Firebase email notification function.',
     };
   }
 }
 
+export async function submitContactMessage({
+  name,
+  email,
+  phone,
+  service,
+  message,
+  submissionKey = '',
+}) {
+  const submittedAt = new Date().toISOString();
+  const payload = {
+    mode: 'contact',
+    name: name.trim(),
+    email: email.trim(),
+    phone: phone.trim(),
+    service: service.trim(),
+    message: message.trim(),
+    submissionKey,
+    submittedAt,
+  };
+
+  // Primary backend: Vercel Serverless API (/api/contact) using server-side RESEND_API_KEY
+  let apiResp = null;
+  try {
+    apiResp = await fetch('/api/contact', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    apiResp = null;
+  }
+
+  if (apiResp && apiResp.status !== 404) {
+    const apiData = await apiResp.json().catch(() => ({}));
+    if (!apiResp.ok || !apiData?.saved) {
+      throw new Error(apiData?.reason || 'Unable to submit your contact message right now.');
+    }
+    return {
+      saved: true,
+      submittedAt: apiData.submittedAt || submittedAt,
+      duplicatePrevented: Boolean(apiData.duplicatePrevented),
+      adminEmailStatus: apiData.adminEmailStatus || 'pending',
+      emailReason: apiData.reason || '',
+    };
+  }
+
+  // Fallback for local Vite dev (`npm run dev` without Vercel runtime): Supabase Edge Function
+  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+
+  if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes('your-project-id')) {
+    throw new Error(
+      'Contact email service is not configured. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+    );
+  }
+
+  const resp = await fetch(`${supabaseUrl}/functions/v1/send-order-notification`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data?.saved) {
+    throw new Error(data?.reason || 'Unable to submit your contact message right now.');
+  }
+
+  return {
+    saved: true,
+    submittedAt: data.submittedAt || submittedAt,
+    duplicatePrevented: Boolean(data.duplicatePrevented),
+    adminEmailStatus: data.adminEmailStatus || 'pending',
+    emailReason: data.reason || '',
+  };
+}
+
 export async function submitProjectOrder(formData, files = [], providedOrderCode = '') {
-  requireSupabase();
+  requireFirebase();
 
   const orderCode = providedOrderCode || generateOrderCode();
   const submittedAt = new Date().toISOString();
@@ -164,6 +270,7 @@ export async function submitProjectOrder(formData, files = [], providedOrderCode
   }
 
   const payload = {
+    id: orderCode,
     order_code: orderCode,
     customer_name: formData.customer_name.trim(),
     whatsapp_number: formData.whatsapp_number.trim(),
@@ -186,21 +293,22 @@ export async function submitProjectOrder(formData, files = [], providedOrderCode
     admin_email_status: 'pending',
     customer_email_status: 'pending',
     email_error: '',
+    created_at: submittedAt,
+    updated_at: submittedAt,
   };
 
-  // Insert without .select() because public visitors cannot list project_orders
-  const { error } = await supabase.from('project_orders').insert([payload]);
-
-  if (error) {
-    if (error.code === '23505') {
+  try {
+    // Public users may only `create` new `project_orders/{orderCode}` docs (cannot overwrite existing docs)
+    await setDoc(doc(db, 'project_orders', orderCode), payload);
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
       throw new Error(
-        `This project order (${orderCode}) was already submitted. Please start a new order if needed.`
+        `Order ${orderCode} could not be saved because Firestore rejected duplicate or unauthorized writes.`
       );
     }
-    throw new Error(error.message || 'Unable to save project order to the database.');
+    throw new Error(err?.message || 'Unable to save project order to Cloud Firestore.');
   }
 
-  // Trigger backend email notification; keep saved order even if email fails
   const emailResult = await triggerOrderEmailNotification(orderCode, { mode: 'initial' });
 
   return {
@@ -217,7 +325,10 @@ export async function submitProjectOrder(formData, files = [], providedOrderCode
 // Admin Storage Upload
 // ----------------------------------------------------------------------------
 export async function uploadMediaFile(file, folder = 'uploads') {
-  requireSupabase();
+  requireFirebase();
+  if (!storage) {
+    throw new Error('Firebase Storage is not initialized.');
+  }
 
   if (!file) throw new Error('No file selected for upload.');
   if (!file.type.startsWith('image/')) {
@@ -229,26 +340,24 @@ export async function uploadMediaFile(file, folder = 'uploads') {
 
   const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
   const safeName = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const targetRef = storageRef(storage, safeName);
 
-  const { error: uploadError } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(safeName, file, { cacheControl: '3600', upsert: false });
-
-  if (uploadError) throw new Error(uploadError.message);
-
-  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(safeName);
-  return data.publicUrl;
+  await uploadBytes(targetRef, file, { contentType: file.type });
+  return getDownloadURL(targetRef);
 }
 
 // ----------------------------------------------------------------------------
-// Admin CRUD: Projects
+// Admin CRUD: Projects (Cloud Firestore)
 // ----------------------------------------------------------------------------
 export async function createProject(project) {
-  requireSupabase();
+  requireFirebase();
+  const slug = project.slug
+    ? slugify(project.slug)
+    : `${slugify(project.title)}-${Date.now().toString().slice(-4)}`;
+  const now = new Date().toISOString();
+
   const payload = {
-    slug: project.slug
-      ? slugify(project.slug)
-      : `${slugify(project.title)}-${Date.now().toString().slice(-4)}`,
+    slug,
     title: project.title.trim(),
     short_description: project.short_description.trim(),
     full_description: (project.full_description || '').trim(),
@@ -260,143 +369,226 @@ export async function createProject(project) {
     github_url: (project.github_url || '').trim(),
     featured: Boolean(project.featured),
     sort_order: Number(project.sort_order) || 100,
+    created_at: now,
+    updated_at: now,
   };
 
-  const { data, error } = await supabase.from('projects').insert([payload]).select().single();
-  if (error) throw new Error(error.message);
-  return data;
+  await setDoc(doc(db, 'projects', slug), payload);
+  return { id: slug, ...payload };
 }
 
 export async function updateProject(id, updates) {
-  requireSupabase();
-  const { data, error } = await supabase
-    .from('projects')
-    .update({
-      title: updates.title.trim(),
-      short_description: updates.short_description.trim(),
-      full_description: (updates.full_description || '').trim(),
-      category: updates.category.trim(),
-      status: updates.status,
-      technologies: Array.isArray(updates.technologies) ? updates.technologies : [],
-      thumbnail_url: (updates.thumbnail_url || '').trim(),
-      demo_url: (updates.demo_url || '').trim(),
-      github_url: (updates.github_url || '').trim(),
-      featured: Boolean(updates.featured),
-      sort_order: Number(updates.sort_order) || 100,
-    })
-    .eq('id', id)
-    .select()
-    .single();
+  requireFirebase();
+  const patch = {
+    title: updates.title.trim(),
+    short_description: updates.short_description.trim(),
+    full_description: (updates.full_description || '').trim(),
+    category: updates.category.trim(),
+    status: updates.status,
+    technologies: Array.isArray(updates.technologies) ? updates.technologies : [],
+    thumbnail_url: (updates.thumbnail_url || '').trim(),
+    demo_url: (updates.demo_url || '').trim(),
+    github_url: (updates.github_url || '').trim(),
+    featured: Boolean(updates.featured),
+    sort_order: Number(updates.sort_order) || 100,
+    updated_at: new Date().toISOString(),
+  };
 
-  if (error) throw new Error(error.message);
-  return data;
+  await updateDoc(doc(db, 'projects', id), patch);
+  return { id, ...patch };
 }
 
 export async function deleteProject(id) {
-  requireSupabase();
-  const { error } = await supabase.from('projects').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  requireFirebase();
+  await deleteDoc(doc(db, 'projects', id));
 }
 
 // ----------------------------------------------------------------------------
-// Admin CRUD: Posters
+// Admin CRUD: Posters (Cloud Firestore)
 // ----------------------------------------------------------------------------
 export async function createPoster(poster) {
-  requireSupabase();
+  requireFirebase();
+  const now = new Date().toISOString();
   const payload = {
     title: poster.title.trim(),
     description: (poster.description || '').trim(),
     category: (poster.category || 'Brand Campaign').trim(),
     image_url: (poster.image_url || '').trim(),
     downloadable: Boolean(poster.downloadable),
+    created_at: now,
+    updated_at: now,
   };
 
-  const { data, error } = await supabase.from('posters').insert([payload]).select().single();
-  if (error) throw new Error(error.message);
-  return data;
+  const docRef = await addDoc(collection(db, 'posters'), payload);
+  return { id: docRef.id, ...payload };
 }
 
 export async function updatePoster(id, updates) {
-  requireSupabase();
-  const { data, error } = await supabase
-    .from('posters')
-    .update({
-      title: updates.title.trim(),
-      description: (updates.description || '').trim(),
-      category: (updates.category || 'Brand Campaign').trim(),
-      image_url: (updates.image_url || '').trim(),
-      downloadable: Boolean(updates.downloadable),
-    })
-    .eq('id', id)
-    .select()
-    .single();
+  requireFirebase();
+  const patch = {
+    title: updates.title.trim(),
+    description: (updates.description || '').trim(),
+    category: (updates.category || 'Brand Campaign').trim(),
+    image_url: (updates.image_url || '').trim(),
+    downloadable: Boolean(updates.downloadable),
+    updated_at: new Date().toISOString(),
+  };
 
-  if (error) throw new Error(error.message);
-  return data;
+  await updateDoc(doc(db, 'posters', id), patch);
+  return { id, ...patch };
 }
 
 export async function deletePoster(id) {
-  requireSupabase();
-  const { error } = await supabase.from('posters').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  requireFirebase();
+  await deleteDoc(doc(db, 'posters', id));
 }
 
 // ----------------------------------------------------------------------------
-// Admin CRUD: Project Orders
+// Admin CRUD: Project Orders (Cloud Firestore)
 // ----------------------------------------------------------------------------
 export async function fetchProjectOrders() {
-  requireSupabase();
-  const { data, error } = await supabase
-    .from('project_orders')
-    .select('*')
-    .order('created_at', { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return data || [];
+  requireFirebase();
+  const q = query(collection(db, 'project_orders'), orderBy('created_at', 'desc'));
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
 export async function updateProjectOrder(id, { order_status, quotation_notes, internal_notes }) {
-  requireSupabase();
-  const { data, error } = await supabase
-    .from('project_orders')
-    .update({
-      order_status,
-      quotation_notes: (quotation_notes || '').trim(),
-      internal_notes: (internal_notes || '').trim(),
-    })
-    .eq('id', id)
-    .select()
-    .single();
+  requireFirebase();
+  const patch = {
+    order_status,
+    quotation_notes: (quotation_notes || '').trim(),
+    internal_notes: (internal_notes || '').trim(),
+    updated_at: new Date().toISOString(),
+  };
 
-  if (error) throw new Error(error.message);
-  return data;
+  await updateDoc(doc(db, 'project_orders', id), patch);
+  return { id, ...patch };
 }
 
 export async function sendOrderStatusUpdateEmail(orderCode) {
-  requireSupabase();
+  requireFirebase();
   return triggerOrderEmailNotification(orderCode, { mode: 'status_update', forceRetry: true });
 }
 
 export async function retryInitialOrderEmails(orderCode) {
-  requireSupabase();
+  requireFirebase();
   return triggerOrderEmailNotification(orderCode, { mode: 'initial', forceRetry: true });
 }
 
 export async function deleteProjectOrder(id) {
-  requireSupabase();
-  const { error } = await supabase.from('project_orders').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  requireFirebase();
+  await deleteDoc(doc(db, 'project_orders', id));
 }
 
 // ----------------------------------------------------------------------------
-// Admin Helper: Seed Starter Catalog
+// Admin Helper: Seed Starter Catalog & Content into Cloud Firestore
 // ----------------------------------------------------------------------------
-export async function seedInitialCatalogToSupabase() {
-  requireSupabase();
+const DEFAULT_AI_TOOLS_CONFIG = [
+  {
+    id: 'ai-chat-assistant',
+    name: 'AI Chat Assistant',
+    category: 'Productivity',
+    description: 'Conversational AI assistant for research, ideation, and IT guidance.',
+    is_enabled: true,
+    daily_limit: 40,
+    sort_order: 1,
+  },
+  {
+    id: 'ai-project-assistant',
+    name: 'AI Project Assistant',
+    category: 'Scoping',
+    description: 'Convert client goals into structured technical requirements and stacks.',
+    is_enabled: true,
+    daily_limit: 40,
+    sort_order: 2,
+  },
+  {
+    id: 'ai-website-builder',
+    name: 'AI Website Planner',
+    category: 'Web Studio',
+    description: 'Generate responsive sitemaps and section architectures.',
+    is_enabled: true,
+    daily_limit: 25,
+    sort_order: 3,
+  },
+  {
+    id: 'ai-design-assistant',
+    name: 'AI Design Assistant',
+    category: 'UI/UX',
+    description: 'Recommend accessible enterprise design tokens and typography hierarchy.',
+    is_enabled: true,
+    daily_limit: 30,
+    sort_order: 4,
+  },
+  {
+    id: 'ai-project-planner',
+    name: 'AI Project Estimator',
+    category: 'Planning',
+    description: 'Estimate phased sprint milestones and delivery drivers.',
+    is_enabled: true,
+    daily_limit: 30,
+    sort_order: 5,
+  },
+];
 
-  const projectRows = INITIAL_PROJECTS.map(({ id, ...rest }) => rest);
-  const { error: projErr } = await supabase
-    .from('projects')
-    .upsert(projectRows, { onConflict: 'slug' });
-  if (projErr) throw new Error(projErr.message);
+const DEFAULT_SITE_CONTENT = [
+  {
+    key: 'home_hero_intro',
+    title: 'Homepage Hero Intro',
+    body: 'TECHNEST is a creative technology, AI productivity, and digital development studio crafting futuristic websites, full-stack applications, student AI tools, and high-impact brand visuals.',
+  },
+  {
+    key: 'ai_hub_banner',
+    title: 'AI Hub Banner Subtitle',
+    body: 'Unified AI productivity workspace for students, creators, developers, and growing businesses — powered by secure Firebase Cloud Functions pipelines.',
+  },
+];
+
+export async function seedInitialCatalogToFirestore() {
+  requireFirebase();
+  const now = new Date().toISOString();
+
+  await Promise.all(
+    INITIAL_PROJECTS.map(({ id, ...rest }) =>
+      setDoc(
+        doc(db, 'projects', rest.slug),
+        {
+          ...rest,
+          created_at: now,
+          updated_at: now,
+        },
+        { merge: true }
+      )
+    )
+  );
+
+  const postersSnap = await getDocs(query(collection(db, 'posters'), limit(1)));
+  if (postersSnap.empty) {
+    await Promise.all(
+      INITIAL_POSTERS.map(({ id, isPlaceholder, ...rest }) =>
+        setDoc(
+          doc(db, 'posters', id),
+          {
+            ...rest,
+            created_at: now,
+            updated_at: now,
+          },
+          { merge: true }
+        )
+      )
+    );
+  }
+
+  await Promise.all(
+    DEFAULT_AI_TOOLS_CONFIG.map((tool) =>
+      setDoc(doc(db, 'ai_tools_config', tool.id), { ...tool, updated_at: now }, { merge: true })
+    )
+  );
+
+  await Promise.all(
+    DEFAULT_SITE_CONTENT.map((entry) =>
+      setDoc(doc(db, 'site_content', entry.key), { ...entry, updated_at: now }, { merge: true })
+    )
+  );
 }

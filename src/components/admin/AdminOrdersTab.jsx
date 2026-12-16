@@ -118,14 +118,14 @@ export default function AdminOrdersTab({ orders, onRefresh, onNotify }) {
   const handleDelete = async (item) => {
     if (
       !window.confirm(
-        `Delete project order ${item.order_code} from ${item.customer_name}? This cannot be undone.`
+        `Delete ${item.order_code ? `project order ${item.order_code}` : 'contact message'} from ${item.customer_name}? This cannot be undone.`
       )
     ) {
       return;
     }
     try {
       await deleteProjectOrder(item.id);
-      onNotify('success', `Deleted order ${item.order_code}.`);
+      onNotify('success', `Deleted ${item.order_code || 'contact message'}.`);
       await onRefresh();
     } catch (err) {
       onNotify('error', err.message);
@@ -185,7 +185,7 @@ export default function AdminOrdersTab({ orders, onRefresh, onNotify }) {
                   <div>
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-cyan-300">
-                        {item.order_code}
+                        {item.order_code || 'Contact Message'}
                       </span>
                       <StatusBadge status={item.order_status} />
                       <span className="font-mono text-xs text-slate-400">
@@ -209,7 +209,9 @@ export default function AdminOrdersTab({ orders, onRefresh, onNotify }) {
                     <a
                       href={buildMailtoHref(
                         item.customer_email,
-                        `TECHNEST – Regarding Your Order (${item.order_code})`
+                        item.order_code
+                          ? `TECHNEST – Regarding Your Order (${item.order_code})`
+                          : 'TECHNEST – Regarding Your Contact Message'
                       )}
                       className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-slate-950 px-3 py-1.5 font-mono text-[11px] text-cyan-200 hover:border-cyan-400"
                     >

@@ -1,0 +1,105 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'technestdigitals1625@gmail.com'
+        && (request.auth.token.admin == true || request.auth.token.role == 'admin');
+    }
+
+    // Users collection: users can manage only their own non-privileged profile fields.
+    // Users can NEVER assign themselves admin roles or bypass suspension (`is_active`).
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && !('role' in request.resource.data)
+        && !('admin' in request.resource.data)
+        && request.resource.data.get('is_active', true) == true;
+
+      allow update: if isAdmin()
+        || (
+          isSignedIn()
+          && request.auth.uid == userId
+          && !('role' in request.resource.data)
+          && !('admin' in request.resource.data)
+          && request.resource.data.get('is_active', true) == resource.data.get('is_active', true)
+        );
+
+      allow delete: if isAdmin();
+
+      // Per-user AI chat & voice assistant history
+      match /chatMessages/{messageId} {
+        allow read, write: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      }
+    }
+
+    // Public catalog collections (Admin-only writes enforced via custom claims)
+    match /projects/{projectId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /posters/{posterId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /ai_tools_config/{toolId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /site_content/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Project orders & contact enquiries:
+    // Public visitors may submit new orders ONLY with safe initial status fields.
+    // Only verified admins can view, update, or delete customer orders.
+    match /project_orders/{orderCode} {
+      allow create: if request.resource.data.order_code == orderCode
+        && request.resource.data.order_status == 'Order Received'
+        && request.resource.data.get('quotation_notes', '') == ''
+        && request.resource.data.get('internal_notes', '') == ''
+        && request.resource.data.get('admin_email_status', 'pending') == 'pending'
+        && request.resource.data.get('customer_email_status', 'pending') == 'pending'
+        && request.resource.data.get('email_error', '') == '';
+
+      allow read, update, delete: if isAdmin();
+    }
+
+    // User uploaded documents & export logs (owner or admin only)
+    match /user_files/{fileId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+    }
+
+    match /download_history/{downloadId} {
+      allow read: if isSignedIn() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // AI API usage logs (written exclusively by Cloud Functions Admin SDK; read by admins only)
+    match /ai_usage_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

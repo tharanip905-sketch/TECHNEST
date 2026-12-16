@@ -228,7 +228,7 @@ export function AdminSiteContentTab({ siteContent, onRefresh, onNotify }) {
       {siteContent.length === 0 ? (
         <div className="glass-panel flex items-center gap-2 rounded-2xl p-6 text-xs text-slate-400">
           <ShieldAlert className="h-4 w-4 text-amber-300" />
-          <span>Run the updated `supabase/schema.sql` to initialize editable `site_content` blocks.</span>
+          <span>Click &quot;Import Starter Catalog&quot; on Overview to initialize editable `site_content` blocks in Cloud Firestore.</span>
         </div>
       ) : (
         siteContent.map((item) => {

@@ -21,6 +21,7 @@ const PostersPage = lazy(() => import('./pages/PostersPage'));
 const ServicesPage = lazy(() => import('./pages/ServicesPage'));
 const AiStudioPage = lazy(() => import('./pages/AiStudioPage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const UserDashboardPage = lazy(() => import('./pages/UserDashboardPage'));
 const OrderProjectPage = lazy(() => import('./pages/OrderProjectPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
@@ -96,6 +97,7 @@ function AppShell() {
                 <Route path="/contact" element={<ContactPage />} />
                 <Route path="/login" element={<AuthPage defaultMode="login" />} />
                 <Route path="/register" element={<AuthPage defaultMode="register" />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route
                   path="/dashboard"
                   element={
@@ -104,6 +106,7 @@ function AppShell() {
                     </ProtectedUserRoute>
                   }
                 />
+                <Route path="/admin" element={<Navigate to="/admin/login" replace />} />
                 <Route path="/admin/login" element={<AdminLoginPage />} />
                 <Route
                   path="/admin/dashboard"

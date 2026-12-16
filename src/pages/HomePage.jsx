@@ -38,7 +38,7 @@ const TECH_EXPERTISE = [
   {
     icon: Database,
     group: 'Backend & Data Systems',
-    stack: ['PostgreSQL', 'Supabase RLS', 'Node.js / Express', 'REST & Edge Functions', 'Transactional Email'],
+    stack: ['Cloud Firestore', 'Firebase Auth & Rules', 'Node.js Cloud Functions', 'Firebase Storage', 'Transactional Email'],
   },
   {
     icon: Bot,

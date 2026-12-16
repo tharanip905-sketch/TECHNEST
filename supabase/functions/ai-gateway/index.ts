@@ -22,7 +22,7 @@ Official Email: technestdigitals1625@gmail.com
 WhatsApp Business: +91 8270430051, +91 6382626967
 Core Services: Website Development, Custom Software Development, UI/UX Design, E-Commerce Website Development, AI-Powered Solutions, Website Maintenance.
 Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only clarify expectations; TECHNEST provides final custom quotations after reviewing full requirements.
-Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Responsive Product Pricing Cards, Bakery Billing System, AI Voice Assistant.
+Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Bakery Billing System, Agri Linkage, Responsive Product Pricing Cards, AI Voice Assistant.
 `;
 
 function estimateCostUsd(model: string, promptTokens: number, completionTokens: number): number {
@@ -100,40 +100,52 @@ async function callGeminiText(apiKey: string, systemInstruction: string, message
     parts: [{ text: String(m.content || '') }],
   }));
 
-  const resp = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents,
-      }),
+  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  let lastError = 'Gemini request failed.';
+
+  for (const modelName of modelsToTry) {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+        }),
+      }
+    );
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      lastError = data?.error?.message || `Gemini API error (${resp.status})`;
+      if (resp.status === 404 || resp.status === 400) {
+        continue;
+      }
+      throw new Error(lastError);
     }
-  );
 
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    throw new Error(data?.error?.message || `Gemini API error (${resp.status})`);
+    const text =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p: any) => p.text)
+        .filter(Boolean)
+        .join('\n') || '';
+    if (!text.trim()) {
+      lastError = `${modelName} returned an empty response.`;
+      continue;
+    }
+
+    const usage = data?.usageMetadata || {};
+    return {
+      model: modelName,
+      provider: 'Gemini',
+      content: text.trim(),
+      promptTokens: Number(usage.promptTokenCount || 0),
+      completionTokens: Number(usage.candidatesTokenCount || 0),
+    };
   }
 
-  const text =
-    data?.candidates?.[0]?.content?.parts
-      ?.map((p: any) => p.text)
-      .filter(Boolean)
-      .join('\n') || '';
-  if (!text.trim()) {
-    throw new Error('Gemini returned an empty response.');
-  }
-
-  const usage = data?.usageMetadata || {};
-  return {
-    model: 'gemini-2.5-flash',
-    provider: 'Gemini',
-    content: text.trim(),
-    promptTokens: Number(usage.promptTokenCount || 0),
-    completionTokens: Number(usage.candidatesTokenCount || 0),
-  };
+  throw new Error(lastError);
 }
 
 async function callOpenAIText(apiKey: string, systemInstruction: string, messages: any[]) {
@@ -344,9 +356,8 @@ Deno.serve(async (req: Request) => {
 
       const imgResult = await callOpenAIImage(openaiKey, String(prompt || '').slice(0, 1000));
       if (adminClient) {
-        await adminClient
-          .from('ai_usage_logs')
-          .insert([
+        try {
+          await adminClient.from('ai_usage_logs').insert([
             {
               user_id: userId,
               actor_key: actorKey,
@@ -358,9 +369,10 @@ Deno.serve(async (req: Request) => {
               estimated_cost_usd: estimateCostUsd(imgResult.model, 0, 0),
               status: 'ok',
             },
-          ])
-          .then(() => {})
-          .catch(() => {});
+          ]);
+        } catch {
+          // ignore optional logging table errors
+        }
       }
 
       return new Response(JSON.stringify({ configured: true, ...imgResult }), {
@@ -408,9 +420,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (adminClient) {
-      await adminClient
-        .from('ai_usage_logs')
-        .insert([
+      try {
+        await adminClient.from('ai_usage_logs').insert([
           {
             user_id: userId,
             actor_key: actorKey,
@@ -426,9 +437,10 @@ Deno.serve(async (req: Request) => {
             ),
             status: 'ok',
           },
-        ])
-        .then(() => {})
-        .catch(() => {});
+        ]);
+      } catch {
+        // ignore optional logging table errors
+      }
     }
 
     return new Response(

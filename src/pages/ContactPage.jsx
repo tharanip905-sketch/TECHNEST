@@ -16,8 +16,8 @@ import {
   buildMailtoHref,
   buildWhatsAppHref,
 } from '../config/contactConfig';
-import { submitProjectOrder } from '../services/dataService';
-import { generateOrderCode, isValidMobileNumber } from '../utils/validation';
+import { submitContactMessage } from '../services/dataService';
+import { isValidMobileNumber } from '../utils/validation';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -51,7 +51,7 @@ export default function ContactPage() {
   const [receipt, setReceipt] = useState(null);
 
   const isSubmittingRef = useRef(false);
-  const pendingCodeRef = useRef('');
+  const submissionKeyRef = useRef('');
 
   const handleChange = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -94,31 +94,27 @@ export default function ContactPage() {
 
     isSubmittingRef.current = true;
     setSubmitting(true);
-    if (!pendingCodeRef.current) {
-      pendingCodeRef.current = generateOrderCode();
+    if (!submissionKeyRef.current) {
+      submissionKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `contact-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     }
 
     try {
-      const result = await submitProjectOrder(
-        {
-          customer_name: form.name.trim(),
-          whatsapp_number: form.phone.trim(),
-          customer_email: form.email.trim(),
-          selected_project: form.service,
-          project_title: `${form.service} Enquiry`,
-          project_description: form.message.trim(),
-          required_features: [],
-          expected_budget: 'Prefer to Discuss Budget First',
-          additional_requirements: 'Submitted via Contact Page (Get in Touch)',
-        },
-        [],
-        pendingCodeRef.current
-      );
+      const result = await submitContactMessage({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        service: form.service,
+        message: form.message.trim(),
+        submissionKey: submissionKeyRef.current,
+      });
 
-      pendingCodeRef.current = '';
+      submissionKeyRef.current = '';
       setReceipt({
-        orderCode: result.orderCode,
-        customerEmailStatus: result.customerEmailStatus,
+        submittedAt: result.submittedAt,
+        adminEmailStatus: result.adminEmailStatus,
         emailReason: result.emailReason,
       });
       setForm({
@@ -133,7 +129,7 @@ export default function ContactPage() {
       setSubmitError(
         err instanceof Error
           ? err.message
-          : 'Unable to submit your enquiry right now. Please try again or reach us on WhatsApp.'
+          : 'Unable to send your message right now. Please try again or reach us on WhatsApp.'
       );
     } finally {
       isSubmittingRef.current = false;
@@ -170,16 +166,19 @@ export default function ContactPage() {
                       Thank you for contacting TECHNEST!
                     </p>
                     <p className="mt-1 text-slate-300">
-                      Your message has been saved under reference{' '}
-                      <span className="font-mono font-semibold text-sky-300">
-                        {receipt.orderCode}
-                      </span>
-                      . Our team will reach out shortly.
+                      Your message has been received and saved. Our team will reach out shortly.
                     </p>
-                    {receipt.customerEmailStatus !== 'sent' && receipt.emailReason && (
-                      <p className="mt-2 text-xs text-amber-200">
-                        Note: {receipt.emailReason}
+                    {receipt.adminEmailStatus === 'sent' ? (
+                      <p className="mt-2 text-xs text-emerald-200">
+                        Email notification delivered to TECHNEST.
                       </p>
+                    ) : (
+                      receipt.emailReason && (
+                        <p className="mt-2 text-xs text-amber-200">
+                          Message saved, but email notification could not be sent yet:{' '}
+                          {receipt.emailReason}
+                        </p>
+                      )
                     )}
                   </div>
                 </div>

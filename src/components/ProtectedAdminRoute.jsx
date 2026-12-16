@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { BRAND_CONFIG } from '../config/siteConfig';
 
 export default function ProtectedAdminRoute({ children }) {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, adminUser, isAdmin, loading, passwordRecovery } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -27,7 +27,18 @@ export default function ProtectedAdminRoute({ children }) {
     );
   }
 
-  if (!user || !isAdmin) {
+  // Signed-in standard users without admin privileges are redirected to the normal user page
+  if (user && !isAdmin) {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+        state={{ from: location, adminAccessDenied: true }}
+      />
+    );
+  }
+
+  if (!adminUser || !isAdmin || passwordRecovery) {
     return <Navigate to="/admin/login" replace state={{ from: location }} />;
   }
 

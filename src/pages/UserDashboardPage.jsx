@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   ExternalLink,
   FolderOpen,
@@ -39,8 +40,17 @@ const USER_TABS = [
 ];
 
 export default function UserDashboardPage() {
-  const { user, userProfile, updateUserProfile, signOut } = useAuth();
+  const { user, userProfile, updateUserProfile, resendConfirmationEmail, signOut } = useAuth();
   const { theme, setTheme } = useTheme();
+  const location = useLocation();
+  const [resendingVerify, setResendingVerify] = useState(false);
+  const [verificationJustSent, setVerificationJustSent] = useState(
+    Boolean(location.state?.emailVerificationSent)
+  );
+  const [verificationWarning, setVerificationWarning] = useState(
+    location.state?.verificationWarning || ''
+  );
+  const resendLockRef = useRef(false);
 
   const [activeTab, setActiveTab] = useState('chats');
   const [loading, setLoading] = useState(true);
@@ -48,7 +58,11 @@ export default function UserDashboardPage() {
   const [files, setFiles] = useState([]);
   const [downloads, setDownloads] = useState([]);
   const [uploading, setUploading] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(
+    location.state?.adminAccessDenied
+      ? 'Administrator access is restricted to the authorized TECHNEST admin account.'
+      : ''
+  );
 
   const [profileForm, setProfileForm] = useState({
     full_name: '',
@@ -160,6 +174,49 @@ export default function UserDashboardPage() {
       {notice && (
         <div className="mt-4 rounded-2xl border border-cyan-400/40 bg-cyan-500/10 p-3.5 text-xs text-cyan-100">
           {notice}
+        </div>
+      )}
+
+      {user && !user.emailVerified && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 text-xs text-amber-100">
+          <div className="space-y-1">
+            <p>
+              {verificationJustSent
+                ? `Verification email sent to ${user.email}. Please check your inbox and spam folder.`
+                : `Your email address ${user.email} is not verified yet. Check your inbox or resend the verification email.`}
+            </p>
+            {verificationWarning && (
+              <p className="text-amber-200">{verificationWarning}</p>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={resendingVerify || verificationJustSent}
+            onClick={async () => {
+              if (resendLockRef.current || resendingVerify || verificationJustSent) return;
+              resendLockRef.current = true;
+              setResendingVerify(true);
+              setNotice('');
+              setVerificationWarning('');
+              try {
+                await resendConfirmationEmail(user.email, '/login');
+                setVerificationJustSent(true);
+                setNotice(`Verification link sent to ${user.email}.`);
+              } catch (err) {
+                setVerificationWarning(err.message || 'Unable to send verification email.');
+              } finally {
+                resendLockRef.current = false;
+                setResendingVerify(false);
+              }
+            }}
+            className="rounded-lg border border-amber-300/40 bg-amber-500/20 px-3 py-1.5 font-semibold text-amber-100 transition hover:bg-amber-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {resendingVerify
+              ? 'Sending...'
+              : verificationJustSent
+                ? 'Verification Email Sent'
+                : 'Resend Verification Email'}
+          </button>
         </div>
       )}
 

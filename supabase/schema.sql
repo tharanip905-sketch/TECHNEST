@@ -17,18 +17,21 @@ create table if not exists public.admin_users (
 
 alter table public.admin_users enable row level security;
 
--- Helper function to check admin role safely inside RLS policies
-create or replace function public.is_admin()
+create schema if not exists private;
+grant usage on schema private to anon, authenticated;
+
+-- Helper function to check admin role safely inside RLS policies (not exposed on public REST RPC)
+create or replace function private.is_admin()
 returns boolean
 language sql
 security definer
-set search_path = public
+set search_path = ''
 stable
 as $$
-  select exists (
+  select (select auth.uid()) is not null and exists (
     select 1
     from public.admin_users
-    where user_id = auth.uid()
+    where user_id = (select auth.uid())
       and role = 'admin'
   );
 $$;
@@ -38,7 +41,7 @@ create policy "Admin users can view own role record"
   on public.admin_users
   for select
   to authenticated
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 -- ----------------------------------------------------------------------------
 -- 2. Projects Table
@@ -75,59 +78,25 @@ create policy "Admins can insert projects"
   on public.projects
   for insert
   to authenticated
-  with check (public.is_admin());
+  with check (private.is_admin());
 
 drop policy if exists "Admins can update projects" on public.projects;
 create policy "Admins can update projects"
   on public.projects
   for update
   to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
+  using (private.is_admin())
+  with check (private.is_admin());
 
 drop policy if exists "Admins can delete projects" on public.projects;
 create policy "Admins can delete projects"
   on public.projects
   for delete
   to authenticated
-  using (public.is_admin());
+  using (private.is_admin());
 
 -- ----------------------------------------------------------------------------
--- 3. Websites Table (Our Websites Showcase)
--- ----------------------------------------------------------------------------
-create table if not exists public.websites (
-  id uuid primary key default gen_random_uuid(),
-  title text not null,
-  description text not null,
-  category text not null default 'Web Application',
-  status text not null default 'Prototype' check (status in ('Completed', 'Prototype', 'Concept', 'Demo Project')),
-  technologies text[] not null default '{}',
-  screenshot_url text not null default '',
-  demo_url text not null default '',
-  github_url text not null default '',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-alter table public.websites enable row level security;
-
-drop policy if exists "Public can view websites" on public.websites;
-create policy "Public can view websites"
-  on public.websites
-  for select
-  to anon, authenticated
-  using (true);
-
-drop policy if exists "Admins can manage websites" on public.websites;
-create policy "Admins can manage websites"
-  on public.websites
-  for all
-  to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
-
--- ----------------------------------------------------------------------------
--- 4. Posters & Designs Table
+-- 3. Posters & Designs Table
 -- ----------------------------------------------------------------------------
 create table if not exists public.posters (
   id uuid primary key default gen_random_uuid(),
@@ -150,19 +119,35 @@ create policy "Public can view posters"
   using (true);
 
 drop policy if exists "Admins can manage posters" on public.posters;
-create policy "Admins can manage posters"
+drop policy if exists "Admins can insert posters" on public.posters;
+create policy "Admins can insert posters"
   on public.posters
-  for all
+  for insert
   to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
+  with check (private.is_admin());
+
+drop policy if exists "Admins can update posters" on public.posters;
+create policy "Admins can update posters"
+  on public.posters
+  for update
+  to authenticated
+  using (private.is_admin())
+  with check (private.is_admin());
+
+drop policy if exists "Admins can delete posters" on public.posters;
+create policy "Admins can delete posters"
+  on public.posters
+  for delete
+  to authenticated
+  using (private.is_admin());
 
 -- ----------------------------------------------------------------------------
 -- 5. Project Orders Table (Admin-Managed Internal Order Pipeline)
 -- ----------------------------------------------------------------------------
 create table if not exists public.project_orders (
   id uuid primary key default gen_random_uuid(),
-  order_code text not null unique,
+  order_code text unique,
+  submission_key text,
   customer_name text not null,
   whatsapp_number text not null,
   customer_email text not null,
@@ -221,22 +206,22 @@ create policy "Admins can view project orders"
   on public.project_orders
   for select
   to authenticated
-  using (public.is_admin());
+  using (private.is_admin());
 
 drop policy if exists "Admins can update project orders" on public.project_orders;
 create policy "Admins can update project orders"
   on public.project_orders
   for update
   to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
+  using (private.is_admin())
+  with check (private.is_admin());
 
 drop policy if exists "Admins can delete project orders" on public.project_orders;
 create policy "Admins can delete project orders"
   on public.project_orders
   for delete
   to authenticated
-  using (public.is_admin());
+  using (private.is_admin());
 
 drop function if exists public.get_order_by_tracking_token(text);
 
@@ -246,6 +231,7 @@ drop function if exists public.get_order_by_tracking_token(text);
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -256,11 +242,6 @@ $$;
 drop trigger if exists set_projects_updated_at on public.projects;
 create trigger set_projects_updated_at
   before update on public.projects
-  for each row execute function public.set_updated_at();
-
-drop trigger if exists set_websites_updated_at on public.websites;
-create trigger set_websites_updated_at
-  before update on public.websites
   for each row execute function public.set_updated_at();
 
 drop trigger if exists set_posters_updated_at on public.posters;
@@ -292,7 +273,7 @@ create policy "Admins can upload technest-media"
   on storage.objects
   for insert
   to authenticated
-  with check (bucket_id = 'technest-media' and public.is_admin());
+  with check (bucket_id = 'technest-media' and private.is_admin());
 
 drop policy if exists "Public can upload order attachments" on storage.objects;
 create policy "Public can upload order attachments"
@@ -311,7 +292,7 @@ create policy "Users can upload own files to technest-media"
   to authenticated
   with check (
     bucket_id = 'technest-media'
-    and name like ('user-uploads/' || auth.uid()::text || '/%')
+    and name like ('user-uploads/' || (select auth.uid())::text || '/%')
   );
 
 drop policy if exists "Admins can update technest-media" on storage.objects;
@@ -319,14 +300,14 @@ create policy "Admins can update technest-media"
   on storage.objects
   for update
   to authenticated
-  using (bucket_id = 'technest-media' and public.is_admin());
+  using (bucket_id = 'technest-media' and private.is_admin());
 
 drop policy if exists "Admins can delete technest-media" on storage.objects;
 create policy "Admins can delete technest-media"
   on storage.objects
   for delete
   to authenticated
-  using (bucket_id = 'technest-media' and public.is_admin());
+  using (bucket_id = 'technest-media' and private.is_admin());
 
 -- ============================================================================
 -- 8. User Profiles (Student & Client Accounts)
@@ -350,22 +331,22 @@ create policy "Users can view own profile or admin"
   on public.user_profiles
   for select
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 drop policy if exists "Users can insert own profile" on public.user_profiles;
 create policy "Users can insert own profile"
   on public.user_profiles
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own profile or admin" on public.user_profiles;
 create policy "Users can update own profile or admin"
   on public.user_profiles
   for update
   to authenticated
-  using (auth.uid() = user_id or public.is_admin())
-  with check (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin())
+  with check ((select auth.uid()) = user_id or private.is_admin());
 
 drop trigger if exists set_user_profiles_updated_at on public.user_profiles;
 create trigger set_user_profiles_updated_at
@@ -392,21 +373,21 @@ create policy "Users can view own chat messages or admin"
   on public.ai_chat_messages
   for select
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 drop policy if exists "Users can insert own chat messages" on public.ai_chat_messages;
 create policy "Users can insert own chat messages"
   on public.ai_chat_messages
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own chat messages or admin" on public.ai_chat_messages;
 create policy "Users can delete own chat messages or admin"
   on public.ai_chat_messages
   for delete
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 -- ============================================================================
 -- 10. AI Tool Runs, Saved Documents & Generated Reports
@@ -430,21 +411,21 @@ create policy "Users can view own tool runs or admin"
   on public.ai_tool_runs
   for select
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 drop policy if exists "Users can insert own tool runs" on public.ai_tool_runs;
 create policy "Users can insert own tool runs"
   on public.ai_tool_runs
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own tool runs or admin" on public.ai_tool_runs;
 create policy "Users can delete own tool runs or admin"
   on public.ai_tool_runs
   for delete
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 -- ============================================================================
 -- 12. User Uploaded Files & Download History
@@ -468,21 +449,21 @@ create policy "Users can view own files or admin"
   on public.user_files
   for select
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 drop policy if exists "Users can insert own files" on public.user_files;
 create policy "Users can insert own files"
   on public.user_files
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can delete own files or admin" on public.user_files;
 create policy "Users can delete own files or admin"
   on public.user_files
   for delete
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 create table if not exists public.download_history (
   id uuid primary key default gen_random_uuid(),
@@ -500,14 +481,14 @@ create policy "Users can view own downloads or admin"
   on public.download_history
   for select
   to authenticated
-  using (auth.uid() = user_id or public.is_admin());
+  using ((select auth.uid()) = user_id or private.is_admin());
 
 drop policy if exists "Users can insert own downloads" on public.download_history;
 create policy "Users can insert own downloads"
   on public.download_history
   for insert
   to authenticated
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 -- ============================================================================
 -- 13. AI Tools Configuration (Admin Managed)
@@ -533,12 +514,27 @@ create policy "Public can read ai_tools_config"
   using (true);
 
 drop policy if exists "Admins can manage ai_tools_config" on public.ai_tools_config;
-create policy "Admins can manage ai_tools_config"
+drop policy if exists "Admins can insert ai_tools_config" on public.ai_tools_config;
+create policy "Admins can insert ai_tools_config"
   on public.ai_tools_config
-  for all
+  for insert
   to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
+  with check (private.is_admin());
+
+drop policy if exists "Admins can update ai_tools_config" on public.ai_tools_config;
+create policy "Admins can update ai_tools_config"
+  on public.ai_tools_config
+  for update
+  to authenticated
+  using (private.is_admin())
+  with check (private.is_admin());
+
+drop policy if exists "Admins can delete ai_tools_config" on public.ai_tools_config;
+create policy "Admins can delete ai_tools_config"
+  on public.ai_tools_config
+  for delete
+  to authenticated
+  using (private.is_admin());
 
 insert into public.ai_tools_config (id, name, category, description, is_enabled, daily_limit, sort_order) values
 ('ai-chat-assistant', 'AI Chat Assistant', 'Productivity', 'Conversational AI assistant for research, ideation, and IT guidance.', true, 40, 1),
@@ -573,12 +569,27 @@ create policy "Public can read site_content"
   using (true);
 
 drop policy if exists "Admins can manage site_content" on public.site_content;
-create policy "Admins can manage site_content"
+drop policy if exists "Admins can insert site_content" on public.site_content;
+create policy "Admins can insert site_content"
   on public.site_content
-  for all
+  for insert
   to authenticated
-  using (public.is_admin())
-  with check (public.is_admin());
+  with check (private.is_admin());
+
+drop policy if exists "Admins can update site_content" on public.site_content;
+create policy "Admins can update site_content"
+  on public.site_content
+  for update
+  to authenticated
+  using (private.is_admin())
+  with check (private.is_admin());
+
+drop policy if exists "Admins can delete site_content" on public.site_content;
+create policy "Admins can delete site_content"
+  on public.site_content
+  for delete
+  to authenticated
+  using (private.is_admin());
 
 insert into public.site_content (key, title, body) values
 ('home_hero_intro', 'Homepage Hero Intro', 'TECHNEST is a creative technology, AI productivity, and digital development studio crafting futuristic websites, full-stack applications, student AI tools, and high-impact brand visuals.'),
@@ -609,4 +620,30 @@ create policy "Admins can view ai_usage_logs"
   on public.ai_usage_logs
   for select
   to authenticated
-  using (public.is_admin() or auth.uid() = user_id);
+  using (private.is_admin() or (select auth.uid()) = user_id);
+
+-- ----------------------------------------------------------------------------
+-- 16. Performance Indexes (Foreign Keys, Filtering & Rate-Limiting)
+-- ----------------------------------------------------------------------------
+create index if not exists idx_projects_sort_order on public.projects (sort_order asc, created_at desc);
+create index if not exists idx_project_orders_created_at on public.project_orders (created_at desc);
+create index if not exists idx_ai_chat_messages_user_id on public.ai_chat_messages (user_id, created_at desc);
+create index if not exists idx_ai_tool_runs_user_id on public.ai_tool_runs (user_id, created_at desc);
+create index if not exists idx_user_files_user_id on public.user_files (user_id, created_at desc);
+create index if not exists idx_download_history_user_id on public.download_history (user_id, created_at desc);
+create index if not exists idx_ai_usage_logs_user_id on public.ai_usage_logs (user_id);
+create index if not exists idx_ai_usage_logs_actor_created on public.ai_usage_logs (actor_key, created_at desc);
+
+-- ----------------------------------------------------------------------------
+-- 17. Explicit Data API Role Grants (RLS enforces row-level authorization)
+-- ----------------------------------------------------------------------------
+grant usage on schema public to anon, authenticated, service_role;
+grant select on public.admin_users to authenticated;
+grant select on public.projects, public.posters, public.ai_tools_config, public.site_content to anon;
+grant select, insert, update, delete on public.projects, public.posters, public.ai_tools_config, public.site_content to authenticated;
+grant insert on public.project_orders to anon;
+grant select, insert, update, delete on public.project_orders to authenticated, service_role;
+grant select, insert, update on public.user_profiles to authenticated;
+grant select, insert, delete on public.ai_chat_messages, public.ai_tool_runs, public.user_files to authenticated;
+grant select, insert on public.download_history to authenticated;
+grant select on public.ai_usage_logs to authenticated;

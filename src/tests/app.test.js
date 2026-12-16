@@ -1,8 +1,36 @@
-import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import contactHandler from '../../api/contact';
+import resendVerificationHandler from '../../api/auth-resend-verification';
+import authLogHandler from '../../api/auth-log';
 import ProjectOrderSuccessCard from '../components/ProjectOrderSuccessCard';
+import AdminLoginPage from '../pages/admin/AdminLoginPage';
+import AuthPage from '../pages/AuthPage';
+import ResetPasswordPage from '../pages/ResetPasswordPage';
+import ContactPage from '../pages/ContactPage';
+import ProtectedAdminRoute from '../components/ProtectedAdminRoute';
+import {
+  PRODUCTION_RESET_PASSWORD_URL,
+  getPasswordRecoveryRedirectUrl,
+  resolveAuthOrigin,
+} from '../utils/authRedirect';
+import {
+  parseSupabaseRecoveryParams,
+  resetPasswordForEmail,
+  updateUser,
+} from '../services/supabaseAuthRecovery';
+import {
+  AUTHORIZED_ADMIN_EMAIL,
+  AuthProvider,
+  executeSingleRegistration,
+  formatFirebaseAuthError,
+  isAuthorizedAdminToken,
+} from '../context/AuthContext';
+import { firebaseConfig, isFirebaseConfigured, functionsBaseUrl } from '../firebase';
 import { INITIAL_PROJECTS, INITIAL_POSTERS } from '../data/initialCatalog';
 import { SERVICES_LIST, BRAND_CONFIG } from '../config/siteConfig';
 import {
@@ -23,6 +51,10 @@ import {
   validateOrderStep,
   validateOrderForm,
   validateOrderFile,
+  validateAdminLogin,
+  validateAdminResetEmail,
+  validateNewPasswordPair,
+  formatAdminAuthError,
   generateOrderCode,
   isValidMobileNumber,
   isValidOptionalHttpUrl,
@@ -221,5 +253,468 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       expect(poster.image_url).toMatch(/^\/images\/posters\/[a-z0-9-]+\.jpg$/);
       expect(poster.downloadable).toBe(true);
     }
+  });
+
+  it('validates Admin Login, password reset inputs, and formats Supabase auth errors safely', () => {
+    const empty = validateAdminLogin({ email: '', password: '' });
+    expect(empty.isValid).toBe(false);
+    expect(empty.errors.email).toBeTruthy();
+    expect(empty.errors.password).toBeTruthy();
+
+    const invalidEmail = validateAdminLogin({ email: 'not-an-email', password: 'secret-password' });
+    expect(invalidEmail.isValid).toBe(false);
+    expect(invalidEmail.errors.email).toBeTruthy();
+
+    const shortPassword = validateAdminLogin({ email: 'admin@technest.com', password: '123' });
+    expect(shortPassword.isValid).toBe(false);
+    expect(shortPassword.errors.password).toBeTruthy();
+
+    const valid = validateAdminLogin({ email: 'admin@technest.com', password: 'strongPassword1' });
+    expect(valid.isValid).toBe(true);
+    expect(valid.errors).toEqual({});
+
+    expect(validateAdminResetEmail('')).toBeTruthy();
+    expect(validateAdminResetEmail('bad-email')).toBeTruthy();
+    expect(validateAdminResetEmail('admin@technest.com')).toBe('');
+
+    const mismatch = validateNewPasswordPair({
+      password: 'newStrongPassword1',
+      confirmPassword: 'differentPassword1',
+    });
+    expect(mismatch.isValid).toBe(false);
+    expect(mismatch.errors.confirmPassword).toBeTruthy();
+
+    const matched = validateNewPasswordPair({
+      password: 'newStrongPassword1',
+      confirmPassword: 'newStrongPassword1',
+    });
+    expect(matched.isValid).toBe(true);
+
+    expect(formatAdminAuthError({ code: 'auth/invalid-credential' })).toContain(
+      'Incorrect admin email or password'
+    );
+    expect(formatAdminAuthError(new Error('Invalid login credentials'))).toContain(
+      'Incorrect admin email or password'
+    );
+    expect(formatAdminAuthError({ code: 'email_not_confirmed', message: 'Email not confirmed' })).toContain(
+      'has not been verified yet'
+    );
+    expect(formatAdminAuthError({ code: 'auth/too-many-requests' })).toContain(
+      'Too many login attempts'
+    );
+    expect(formatAdminAuthError('Access denied: not in custom claims')).toContain('Access denied');
+
+    expect(formatFirebaseAuthError({ code: 'auth/email-already-in-use' })).toBe(
+      'This email is already registered. Please sign in.'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/too-many-requests' })).toBe(
+      'Too many attempts. Please wait before trying again.'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/invalid-email' })).toBe(
+      'Please enter a valid email address.'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/weak-password' })).toBe(
+      'Please choose a stronger password.'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/quota-exceeded' })).toBe(
+      'Email sending limit reached. Please try again later.'
+    );
+    // Technical Firebase details must never leak to normal users
+    expect(
+      formatFirebaseAuthError({ code: 'auth/internal-error', message: 'Firebase internal stack xyz' })
+    ).not.toContain('internal stack');
+  });
+
+  it('enforces single account creation and single verification email with zero automatic retries', async () => {
+    const signUpLockRef = { current: false };
+    const emailVerifyLockRef = { current: false };
+    const lastVerificationSentAtRef = { current: 0 };
+
+    let createCalls = 0;
+    let verifyCalls = 0;
+
+    const firstAttempt = executeSingleRegistration({
+      signUpLockRef,
+      emailVerifyLockRef,
+      lastVerificationSentAtRef,
+      createAccount: async () => {
+        createCalls += 1;
+        await new Promise((r) => setTimeout(r, 15));
+        return { user: { uid: 'u-1' } };
+      },
+      sendVerification: async () => {
+        verifyCalls += 1;
+      },
+    });
+
+    const duplicateAttempt = executeSingleRegistration({
+      signUpLockRef,
+      emailVerifyLockRef,
+      lastVerificationSentAtRef,
+      createAccount: async () => {
+        createCalls += 1;
+        return { user: { uid: 'u-2' } };
+      },
+      sendVerification: async () => {
+        verifyCalls += 1;
+      },
+    });
+
+    const [firstResult] = await Promise.all([firstAttempt, duplicateAttempt.catch((e) => e)]);
+    expect(firstResult.emailVerificationSent).toBe(true);
+    expect(createCalls).toBe(1);
+    expect(verifyCalls).toBe(1);
+
+    // Verify failed verification email does NOT auto-retry and shows friendly quota message
+    let failedVerifyCalls = 0;
+    const quotaRes = await executeSingleRegistration({
+      signUpLockRef,
+      emailVerifyLockRef,
+      lastVerificationSentAtRef,
+      createAccount: async () => ({ user: { uid: 'u-3' } }),
+      sendVerification: async () => {
+        failedVerifyCalls += 1;
+        const err = new Error('Firebase: Quota exceeded (auth/quota-exceeded).');
+        err.code = 'auth/quota-exceeded';
+        throw err;
+      },
+    });
+    expect(failedVerifyCalls).toBe(1);
+    expect(quotaRes.emailVerificationSent).toBe(false);
+    expect(quotaRes.verificationWarning).toBe(
+      'Email sending limit reached. Please try again later.'
+    );
+  });
+
+  it('renders dark-themed AdminLoginPage matching reference layout with logo, fields, Login Now, and Forgot Password reset', () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(AuthProvider, null, createElement(AdminLoginPage))
+      )
+    );
+
+    expect(html).toContain('/images/technest-logo.jpg');
+    expect(html).toContain('Admin Login');
+    expect(html).toContain('Enter your Admin Email Address and Password');
+    expect(html).toContain('Admin Email Address');
+    expect(html).toContain('Password');
+    expect(html).toContain('Show password');
+    expect(html).toContain('Login Now');
+    expect(html).toContain('Forgot Password?');
+    expect(html).toContain('Click to Reset');
+    expect(html).toContain('bg-[#020409]');
+  });
+
+  it('initializes Firebase configuration module cleanly and blocks unauthenticated admin routes', () => {
+    expect(firebaseConfig).toHaveProperty('apiKey');
+    expect(firebaseConfig).toHaveProperty('authDomain');
+    expect(firebaseConfig).toHaveProperty('projectId');
+    expect(firebaseConfig).toHaveProperty('storageBucket');
+    expect(firebaseConfig).toHaveProperty('messagingSenderId');
+    expect(firebaseConfig).toHaveProperty('appId');
+    expect(typeof isFirebaseConfigured).toBe('boolean');
+    expect(typeof functionsBaseUrl).toBe('string');
+
+    const protectedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/admin/dashboard'] },
+        createElement(
+          AuthProvider,
+          null,
+          createElement(ProtectedAdminRoute, null, createElement('div', null, 'SECRET_DASHBOARD'))
+        )
+      )
+    );
+    expect(protectedHtml).not.toContain('SECRET_DASHBOARD');
+
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(AuthProvider, null, createElement(AuthPage, { defaultMode: 'login' }))
+      )
+    );
+
+    expect(html).toContain('/images/technest-logo.jpg');
+    expect(html).toContain('User Sign In');
+    expect(html).toContain('Forgot Password? Reset via Email');
+    expect(html).toContain('Resend Verification Email');
+    expect(html).toContain('Sign In');
+    expect(html).toContain('Register');
+
+    const verifiedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/login?verified=1'] },
+        createElement(AuthProvider, null, createElement(AuthPage, { defaultMode: 'login' }))
+      )
+    );
+    expect(verifiedHtml).toContain('Email verified successfully!');
+
+    expect(formatFirebaseAuthError({ code: 'auth/email-not-verified' })).toContain(
+      'not verified yet'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/unauthorized-continue-uri' })).toContain(
+      'Authorized Domains'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/expired-action-code' })).toContain(
+      'expired or is invalid'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/configuration-not-found' })).toContain(
+      'not initialized yet'
+    );
+    expect(formatFirebaseAuthError({ code: 'auth/operation-not-allowed' })).toContain(
+      'disabled in Firebase Authentication'
+    );
+  });
+
+  it('validates /api/contact & /api/auth-resend-verification behavior without exposing secrets', async () => {
+    const createMockRes = () => {
+      const state = { statusCode: 200, body: null, headers: {} };
+      return {
+        state,
+        setHeader(k, v) {
+          state.headers[k] = v;
+        },
+        status(code) {
+          state.statusCode = code;
+          return this;
+        },
+        json(payload) {
+          state.body = payload;
+          return this;
+        },
+      };
+    };
+
+    // Method guard check
+    const resMethod = createMockRes();
+    await contactHandler({ method: 'GET', headers: {} }, resMethod);
+    expect(resMethod.state.statusCode).toBe(405);
+
+    // Invalid email rejected cleanly on /api/auth-resend-verification
+    const resBadEmail = createMockRes();
+    await resendVerificationHandler(
+      { method: 'POST', headers: { 'x-forwarded-for': '127.0.0.10' }, body: { email: 'bad' } },
+      resBadEmail
+    );
+    expect(resBadEmail.state.statusCode).toBe(400);
+
+    // When RESEND_API_KEY / server admin creds are unset, returns honest 503 configured:false
+    const resUnconfigured = createMockRes();
+    await resendVerificationHandler(
+      {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '127.0.0.11' },
+        body: { email: 'verify-test@example.com' },
+      },
+      resUnconfigured
+    );
+    expect(resUnconfigured.state.statusCode).toBe(503);
+    expect(resUnconfigured.state.body.configured).toBe(false);
+
+    // Verify contact handler preserves DB save and reports honest not_configured when RESEND_API_KEY is absent
+    const origEnv = { ...process.env };
+    const origFetch = globalThis.fetch;
+    try {
+      process.env.SUPABASE_URL = 'https://mock.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key';
+      delete process.env.RESEND_API_KEY;
+
+      let patchCalled = false;
+      globalThis.fetch = vi.fn(async (url, opts) => {
+        if (String(url).includes('submission_key=eq.') || String(url).includes('customer_email=eq.')) {
+          return { ok: true, status: 200, json: async () => [] };
+        }
+        if (opts?.method === 'POST') {
+          return {
+            ok: true,
+            status: 201,
+            json: async () => [{ id: 'row-1', created_at: '2026-12-16T10:00:00Z' }],
+          };
+        }
+        if (opts?.method === 'PATCH') {
+          patchCalled = true;
+          return { ok: true, status: 200, json: async () => ({}) };
+        }
+        return { ok: false, status: 500, json: async () => ({}) };
+      });
+
+      const resContact = createMockRes();
+      await contactHandler(
+        {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '127.0.0.12' },
+          body: {
+            name: 'Test Visitor',
+            email: 'visitor@example.com',
+            phone: '+91 9876543210',
+            service: 'Website Development',
+            message: 'Testing Vercel contact API saving and honest email status.',
+            submissionKey: 'test-key-123',
+          },
+        },
+        resContact
+      );
+      expect(resContact.state.statusCode).toBe(200);
+      expect(resContact.state.body.saved).toBe(true);
+      expect(resContact.state.body.adminEmailStatus).toBe('not_configured');
+      expect(patchCalled).toBe(true);
+    } finally {
+      process.env = origEnv;
+      globalThis.fetch = origFetch;
+    }
+
+    // Verify /api/auth-log POST diagnostic logging & GET configuration probe
+    const resLog = createMockRes();
+    await authLogHandler(
+      {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '127.0.0.15' },
+        body: { event: 'signup_failed', code: 'auth/configuration-not-found', firebaseConfigured: true },
+      },
+      resLog
+    );
+    expect(resLog.state.statusCode).toBe(200);
+    expect(resLog.state.body.logged).toBe(true);
+  });
+
+  it('enforces strict admin authorization (authorized email + verified + custom claim) and Firestore security rules', () => {
+    expect(AUTHORIZED_ADMIN_EMAIL).toBe('technestdigitals1625@gmail.com');
+
+    // Authorized admin passes ONLY with verified email + admin custom claim
+    expect(
+      isAuthorizedAdminToken(
+        { email: 'technestdigitals1625@gmail.com', emailVerified: true },
+        { admin: true, role: 'admin' }
+      )
+    ).toBe(true);
+
+    // Rejects unverified admin email
+    expect(
+      isAuthorizedAdminToken(
+        { email: 'technestdigitals1625@gmail.com', emailVerified: false },
+        { admin: true, role: 'admin' }
+      )
+    ).toBe(false);
+
+    // Rejects authorized email without custom claim
+    expect(
+      isAuthorizedAdminToken(
+        { email: 'technestdigitals1625@gmail.com', emailVerified: true },
+        {}
+      )
+    ).toBe(false);
+
+    // Rejects unauthorized email even if it holds custom claims
+    expect(
+      isAuthorizedAdminToken(
+        { email: 'other@example.com', emailVerified: true },
+        { admin: true, role: 'admin' }
+      )
+    ).toBe(false);
+
+    // Verify Firestore rules protect admin data and block user self-escalation
+    const rulesText = fs.readFileSync(path.resolve('firestore.rules'), 'utf8');
+    expect(rulesText).toContain("request.auth.token.email == 'technestdigitals1625@gmail.com'");
+    expect(rulesText).toContain('request.auth.token.email_verified == true');
+    expect(rulesText).toContain("request.auth.token.admin == true || request.auth.token.role == 'admin'");
+    expect(rulesText).toContain("!('role' in request.resource.data)");
+    expect(rulesText).toContain("!('admin' in request.resource.data)");
+  });
+
+  it('resolves production password recovery redirect URL without localhost:3000 and updates Supabase recovery password', async () => {
+    expect(PRODUCTION_RESET_PASSWORD_URL).toBe('https://technestdigital.vercel.app/reset-password');
+    expect(
+      getPasswordRecoveryRedirectUrl({
+        isProd: true,
+        explicitSiteUrl: '',
+        windowOrigin: 'http://localhost:3000',
+      })
+    ).toBe('https://technestdigital.vercel.app/reset-password');
+
+    expect(
+      resolveAuthOrigin({
+        isProd: false,
+        explicitSiteUrl: '',
+        windowOrigin: 'http://localhost:5174',
+      })
+    ).toBe('http://localhost:5174');
+
+    expect(getSeoMetaForPath('/reset-password').robots).toBe('noindex, nofollow');
+
+    const parsed = parseSupabaseRecoveryParams(
+      '#access_token=sb-rec-token&refresh_token=sb-ref&type=recovery',
+      ''
+    );
+    expect(parsed.type).toBe('recovery');
+    expect(parsed.accessToken).toBe('sb-rec-token');
+
+    const origFetch = globalThis.fetch;
+    try {
+      let calledUrl = '';
+      let calledMethod = '';
+      let calledBody = '';
+      globalThis.fetch = vi.fn(async (url, opts) => {
+        calledUrl = String(url);
+        calledMethod = opts?.method || 'GET';
+        calledBody = String(opts?.body || '');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ id: 'user-1', email: 'member@example.com' }),
+        };
+      });
+
+      const origUrl = import.meta.env.VITE_SUPABASE_URL;
+      const origAnon = import.meta.env.VITE_SUPABASE_ANON_KEY;
+      import.meta.env.VITE_SUPABASE_URL = 'https://mock.supabase.co';
+      import.meta.env.VITE_SUPABASE_ANON_KEY = 'mock-anon';
+
+      await resetPasswordForEmail('technestdigitals1625@gmail.com', {
+        redirectTo: 'https://technestdigital.vercel.app/reset-password',
+      });
+      expect(calledUrl).toMatch(/\/auth\/v1\/recover$/);
+      expect(calledMethod).toBe('POST');
+      expect(JSON.parse(calledBody)).toEqual({
+        email: 'technestdigitals1625@gmail.com',
+        redirect_to: 'https://technestdigital.vercel.app/reset-password',
+      });
+
+      await updateUser({ password: 'NewStrongPassword1!' }, 'sb-rec-token');
+      expect(calledUrl).toMatch(/\/auth\/v1\/user$/);
+      expect(calledMethod).toBe('PUT');
+      expect(JSON.parse(calledBody)).toEqual({ password: 'NewStrongPassword1!' });
+
+      import.meta.env.VITE_SUPABASE_URL = origUrl;
+      import.meta.env.VITE_SUPABASE_ANON_KEY = origAnon;
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    const resetHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/reset-password'] },
+        createElement(AuthProvider, null, createElement(ResetPasswordPage))
+      )
+    );
+    expect(resetHtml).toContain('Reset Password');
+    expect(resetHtml).toContain('/images/technest-logo.jpg');
+  });
+
+  it('renders ContactPage without Reference ID generation or fields', () => {
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(ContactPage))
+    );
+
+    expect(html).toContain('Get in Touch');
+    expect(html).toContain('Send a Message');
+    expect(html).toContain('Service Interested In');
+    expect(html).not.toContain('Reference ID');
+    expect(html).not.toContain('TN-ORD-');
   });
 });

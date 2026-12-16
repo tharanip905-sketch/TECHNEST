@@ -31,5 +31,19 @@ export default function ProtectedUserRoute({ children }) {
     return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
+  if (!user.emailVerified) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: location,
+          verificationRequired: true,
+          email: user.email || '',
+        }}
+      />
+    );
+  }
+
   return children;
 }

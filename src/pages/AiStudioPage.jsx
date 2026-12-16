@@ -128,9 +128,9 @@ export default function AiStudioPage() {
       setConfigError({
         message: res.error || 'AI gateway API credentials are not configured yet.',
         required: res.requiredCredentials || [
-          'VITE_SUPABASE_URL',
-          'VITE_SUPABASE_ANON_KEY',
-          'GEMINI_API_KEY or OPENAI_API_KEY (on ai-gateway Edge Function)',
+          'VITE_FIREBASE_API_KEY',
+          'VITE_FIREBASE_PROJECT_ID',
+          'GEMINI_API_KEY or OPENAI_API_KEY (Firebase Functions secret)',
         ],
       });
       return;
@@ -161,7 +161,7 @@ export default function AiStudioPage() {
       <PageHeader
         eyebrow="Applied AI Workspace"
         title="TECHNEST AI Studio"
-        subtitle="Use our 5 server-secured AI planning and support assistants. All LLM calls route exclusively through Supabase Edge Functions—never exposing API keys in the browser."
+        subtitle="Use our 5 server-secured AI planning and support assistants. All LLM calls route exclusively through Firebase Cloud Functions—never exposing API keys in the browser."
       />
 
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -259,7 +259,7 @@ export default function AiStudioPage() {
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="font-mono text-[11px] text-slate-400">
-                    Secure server-side routing via <code className="text-sky-300">ai-gateway</code>
+                    Secure server-side routing via <code className="text-sky-300">aiGateway</code>
                   </span>
                   <button type="submit" disabled={loading || !prompt.trim()} className="neon-button">
                     {loading ? (

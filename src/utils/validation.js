@@ -104,6 +104,99 @@ export function validateOrderForm(values) {
   };
 }
 
+export function validateAdminLogin({ email = '', password = '' } = {}) {
+  const errors = {};
+  const trimmedEmail = (email || '').trim();
+
+  if (!trimmedEmail) {
+    errors.email = 'Please enter your admin email address.';
+  } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
+    errors.email = 'Please enter a valid admin email address.';
+  }
+
+  if (!password) {
+    errors.password = 'Please enter your password.';
+  } else if (password.length < 6) {
+    errors.password = 'Password must be at least 6 characters.';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function validateAdminResetEmail(email = '') {
+  const trimmedEmail = (email || '').trim();
+  if (!trimmedEmail) {
+    return 'Please enter your admin email address.';
+  }
+  if (!EMAIL_PATTERN.test(trimmedEmail)) {
+    return 'Please enter a valid admin email address.';
+  }
+  return '';
+}
+
+export function validateNewPasswordPair({ password = '', confirmPassword = '' } = {}) {
+  const errors = {};
+  if (!password) {
+    errors.password = 'Please enter a new password.';
+  } else if (password.length < 8) {
+    errors.password = 'New password must be at least 8 characters.';
+  }
+
+  if (!confirmPassword) {
+    errors.confirmPassword = 'Please confirm your new password.';
+  } else if (password !== confirmPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function formatAdminAuthError(error) {
+  const code = typeof error === 'object' ? String(error?.code || '').toLowerCase() : '';
+  const raw = (typeof error === 'string' ? error : error?.message || '').trim();
+  const lower = raw.toLowerCase();
+
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found' ||
+    lower.includes('invalid-credential') ||
+    lower.includes('invalid login credentials') ||
+    lower.includes('invalid_credentials')
+  ) {
+    return 'Incorrect admin email or password. Please check your credentials and try again.';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'Please enter a valid admin email address.';
+  }
+  if (
+    code === 'email_not_confirmed' ||
+    lower.includes('email not confirmed') ||
+    lower.includes('email has not been verified')
+  ) {
+    return 'Your admin email has not been verified yet. Check your inbox or click Resend Verification Email below.';
+  }
+  if (code === 'auth/too-many-requests' || lower.includes('too many') || lower.includes('rate limit')) {
+    return 'Too many login attempts. Please wait a few minutes before trying again.';
+  }
+  if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') {
+    return 'This password reset link is invalid or has expired. Please request a new reset email.';
+  }
+  if (lower.includes('access denied') || lower.includes('not authorized') || lower.includes('custom claim')) {
+    return 'Access denied. This account does not have authorized Firebase administrator privileges.';
+  }
+  if (!raw) {
+    return 'Unable to sign in. Please verify your admin credentials and try again.';
+  }
+  return raw;
+}
+
 export function generateOrderCode(date = new Date()) {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, '0');
