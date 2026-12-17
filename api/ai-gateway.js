@@ -320,8 +320,32 @@ async function callOpenAIImage(apiKey, prompt) {
 }
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!geminiKey) {
+      return res.status(200).json({ configured: false, models: [] });
+    }
+    try {
+      const resp = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiKey)}`,
+        {},
+        10_000
+      );
+      const data = await resp.json().catch(() => ({}));
+      const models = Array.isArray(data?.models)
+        ? data.models
+            .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map((m) => m.name)
+            .slice(0, 25)
+        : [];
+      return res.status(200).json({ configured: true, status: resp.status, models });
+    } catch (err) {
+      return res.status(500).json({ configured: true, error: err?.message || 'Probe failed' });
+    }
+  }
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'GET, POST');
     return res.status(405).json({ configured: false, error: 'Method not allowed.' });
   }
 
