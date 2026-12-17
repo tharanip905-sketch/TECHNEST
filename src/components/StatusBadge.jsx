@@ -1,5 +1,7 @@
 const STATUS_STYLES = {
+  Pending: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
   Completed: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300',
+  Cancelled: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
   Prototype: 'border-cyan-400/40 bg-cyan-500/15 text-cyan-300',
   'Demo Project': 'border-sky-400/40 bg-sky-500/15 text-sky-200',
   'Order Received': 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200',

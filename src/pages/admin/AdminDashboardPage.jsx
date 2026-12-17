@@ -124,7 +124,9 @@ export default function AdminDashboardPage() {
   };
 
   const stats = useMemo(() => {
-    const activeOrders = orders.filter((o) => o.order_status !== 'Completed').length;
+    const activeOrders = orders.filter(
+      (o) => o.order_status !== 'Completed' && o.order_status !== 'Cancelled'
+    ).length;
     const completedOrders = orders.filter((o) => o.order_status === 'Completed').length;
     return [
       { label: 'Total Project Orders', value: orders.length },

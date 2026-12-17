@@ -195,7 +195,9 @@ export default function ProjectOrderSuccessCard({ receipt, onReset }) {
         Your project order has been received successfully.
       </p>
       <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-purple-200">
-        Your order confirmation has been queued for your email.
+        {receipt.customerEmailStatus === 'admin_only'
+          ? 'Your project order has been saved and our TECHNEST admin team has been notified.'
+          : 'Your order confirmation has been queued for your email.'}
       </p>
 
       <div className="mx-auto mt-6 max-w-md space-y-2 rounded-2xl border border-cyan-500/25 bg-[#040914]/90 p-4 text-left text-xs">
@@ -212,21 +214,33 @@ export default function ProjectOrderSuccessCard({ receipt, onReset }) {
           <span className="font-mono text-slate-200">{formatDateTime(receipt.submittedAt)}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-400">Confirmation Email</span>
+          <span className="text-slate-400">
+            {receipt.customerEmailStatus === 'admin_only'
+              ? 'Admin Notification'
+              : 'Confirmation Email'}
+          </span>
           <span className="inline-flex items-center gap-1 font-mono text-slate-300">
             <MailCheck className="h-3.5 w-3.5 text-cyan-400" />
             <span>
-              {receipt.customerEmailStatus === 'sent'
-                ? `Sent to ${receipt.customerEmail}`
-                : receipt.customerEmailStatus === 'failed'
-                  ? 'Delivery failed (admin notified)'
-                  : 'Pending email delivery'}
+              {receipt.customerEmailStatus === 'admin_only'
+                ? receipt.adminEmailStatus === 'sent'
+                  ? 'Sent to TECHNEST Admin'
+                  : receipt.adminEmailStatus === 'failed'
+                    ? 'Email notification failed (order saved)'
+                    : 'Pending admin notification'
+                : receipt.customerEmailStatus === 'sent'
+                  ? `Sent to ${receipt.customerEmail}`
+                  : receipt.customerEmailStatus === 'failed'
+                    ? 'Delivery failed (admin notified)'
+                    : 'Pending email delivery'}
             </span>
           </span>
         </div>
       </div>
 
-      {(receipt.adminEmailStatus !== 'sent' || receipt.customerEmailStatus !== 'sent') && (
+      {(receipt.adminEmailStatus !== 'sent' ||
+        (receipt.customerEmailStatus !== 'sent' &&
+          receipt.customerEmailStatus !== 'admin_only')) && (
         <p className="mx-auto mt-3 max-w-md text-xs text-amber-200">
           Your project order is safely stored under <strong>{receipt.orderCode}</strong>, though
           automated email delivery reported:{' '}

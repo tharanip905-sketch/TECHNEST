@@ -566,6 +566,24 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const verifyPasswordResetActionCode = async (oobCode) => {
+    setAuthError('');
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error('Authentication service is not configured yet.');
+    }
+    if (!oobCode) {
+      throw new Error('Missing password reset code in URL.');
+    }
+    try {
+      return await verifyPasswordResetCode(auth, oobCode);
+    } catch (err) {
+      const friendly = new Error(formatFirebaseAuthError(err));
+      friendly.code = err?.code;
+      setAuthError(friendly.message);
+      throw friendly;
+    }
+  };
+
   const requestPasswordReset = async (email, redirectPath = '/reset-password') => {
     setAuthError('');
     if (!isFirebaseConfigured || !auth) {
@@ -773,6 +791,7 @@ export function AuthProvider({ children }) {
         signInUser,
         signInAdmin,
         verifyEmailLink,
+        verifyPasswordResetActionCode,
         requestPasswordReset,
         requestAdminPasswordReset: (email) => requestPasswordReset(email, '/admin/login'),
         completePasswordRecovery,

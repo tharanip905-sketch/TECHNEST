@@ -16,6 +16,7 @@ import {
   retryInitialOrderEmails,
   sendOrderStatusUpdateEmail,
   updateProjectOrder,
+  updateProjectOrderEmailMeta,
 } from '../../services/dataService';
 import { ORDER_STATUSES } from '../../config/orderOptions';
 import { buildMailtoHref } from '../../config/contactConfig';
@@ -72,7 +73,15 @@ export default function AdminOrdersTab({ orders, onRefresh, onNotify }) {
       });
 
       if (sendEmailAfterSave) {
-        const res = await sendOrderStatusUpdateEmail(item.order_code);
+        const res = await sendOrderStatusUpdateEmail(item.order_code, {
+          ...item,
+          order_status: draft.order_status,
+          quotation_notes: draft.quotation_notes,
+        });
+        await updateProjectOrderEmailMeta(item.id, {
+          customerEmailStatus: res.customerEmailStatus,
+          emailReason: res.reason,
+        });
         if (res.customerEmailStatus === 'sent') {
           onNotify(
             'success',
@@ -98,13 +107,18 @@ export default function AdminOrdersTab({ orders, onRefresh, onNotify }) {
   const handleRetryInitialEmail = async (item) => {
     setEmailingId(item.id);
     try {
-      const res = await retryInitialOrderEmails(item.order_code);
-      if (res.adminEmailStatus === 'sent' && res.customerEmailStatus === 'sent') {
-        onNotify('success', `Confirmation & admin emails sent for ${item.order_code}.`);
+      const res = await retryInitialOrderEmails(item.order_code, item);
+      await updateProjectOrderEmailMeta(item.id, {
+        adminEmailStatus: res.adminEmailStatus,
+        customerEmailStatus: res.customerEmailStatus,
+        emailReason: res.reason,
+      });
+      if (res.adminEmailStatus === 'sent') {
+        onNotify('success', `Admin notification email sent for ${item.order_code}.`);
       } else {
         onNotify(
           'error',
-          `Email status — Admin: ${res.adminEmailStatus}, Customer: ${res.customerEmailStatus}${res.reason ? ` (${res.reason})` : ''}`
+          `Email status — Admin: ${res.adminEmailStatus}${res.reason ? ` (${res.reason})` : ''}`
         );
       }
       await onRefresh();

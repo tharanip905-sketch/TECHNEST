@@ -15,7 +15,7 @@ import {
   Send,
 } from 'lucide-react';
 import PageHeader from '../components/PageHeader';
-import { invokeAiGateway } from '../services/aiPlatformService';
+import { invokeAiGatewayStream } from '../services/aiPlatformService';
 
 const AI_MODULES = [
   {
@@ -115,11 +115,14 @@ export default function AiStudioPage() {
     setOutput('');
     setMetaInfo(null);
 
-    const res = await invokeAiGateway({
+    const res = await invokeAiGatewayStream({
       channel: 'ai-tool',
       toolId: activeModule.id,
       language,
       messages: [{ role: 'user', content: trimmed }],
+      onChunk: (_delta, partial) => {
+        setOutput(partial);
+      },
     });
 
     setLoading(false);

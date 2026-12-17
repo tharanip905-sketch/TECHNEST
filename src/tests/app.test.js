@@ -8,6 +8,7 @@ import contactHandler from '../../api/contact';
 import resendVerificationHandler from '../../api/auth-resend-verification';
 import authLogHandler from '../../api/auth-log';
 import aiGatewayHandler from '../../api/ai-gateway';
+import orderNotificationHandler from '../../api/order-notification';
 import ProjectOrderSuccessCard from '../components/ProjectOrderSuccessCard';
 import AdminLoginPage from '../pages/admin/AdminLoginPage';
 import AuthPage from '../pages/AuthPage';
@@ -129,6 +130,7 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       'Other Projects',
     ]);
     expect(ORDER_STATUSES).toEqual([
+      'Pending',
       'Order Received',
       'Under Review',
       'Discussion Required',
@@ -137,6 +139,7 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       'Project Confirmed',
       'In Progress',
       'Completed',
+      'Cancelled',
     ]);
 
     expect(mapIncomingToOrderProject('Bakery Billing System')).toBe('Bakery Billing System');
@@ -775,6 +778,99 @@ describe('TECHNEST Platform & Project Order Suite', () => {
       expect(resGemini.state.body.configured).toBe(true);
       expect(resGemini.state.body.provider).toBe('Gemini');
       expect(resGemini.state.body.content).toBe('TECHNEST builds websites and AI tools.');
+    } finally {
+      process.env = origEnv;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it('saves project orders via /api/order-notification and sends notification strictly to TECHNEST admin email', async () => {
+    const createMockRes = () => {
+      const state = { statusCode: 200, body: null, headers: {} };
+      return {
+        state,
+        setHeader(k, v) {
+          state.headers[k] = v;
+        },
+        status(code) {
+          state.statusCode = code;
+          return this;
+        },
+        json(payload) {
+          state.body = payload;
+          return this;
+        },
+      };
+    };
+
+    const origEnv = { ...process.env };
+    const origFetch = globalThis.fetch;
+    try {
+      process.env.SUPABASE_URL = 'https://mock.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key';
+      process.env.RESEND_API_KEY = 'mock-resend-key';
+
+      let resendPayload = null;
+      let dbPatchedStatus = '';
+
+      globalThis.fetch = vi.fn(async (url, opts) => {
+        const u = String(url);
+        if (u.includes('order_code=eq.') && (opts?.method || 'GET') === 'GET') {
+          return { ok: true, status: 200, json: async () => [] };
+        }
+        if (u.includes('/rest/v1/project_orders') && opts?.method === 'POST') {
+          return {
+            ok: true,
+            status: 201,
+            json: async () => [{ id: 'db-ord-1', created_at: '2026-12-17T04:30:00Z' }],
+          };
+        }
+        if (u.includes('api.resend.com/emails')) {
+          resendPayload = JSON.parse(String(opts.body));
+          return { ok: true, status: 200, json: async () => ({ id: 'email-123' }) };
+        }
+        if (u.includes('/rest/v1/project_orders') && opts?.method === 'PATCH') {
+          dbPatchedStatus = JSON.parse(String(opts.body)).admin_email_status;
+          return { ok: true, status: 200, json: async () => ({}) };
+        }
+        return { ok: false, status: 500, json: async () => ({}) };
+      });
+
+      const resOrder = createMockRes();
+      await orderNotificationHandler(
+        {
+          method: 'POST',
+          headers: { 'x-forwarded-for': '127.0.0.31' },
+          body: {
+            orderCode: 'TN-ORD-20261217-TEST',
+            mode: 'initial',
+            order: {
+              order_code: 'TN-ORD-20261217-TEST',
+              customer_name: 'Priya Sharma',
+              customer_email: 'priya@example.com',
+              whatsapp_number: '+91 9876543210',
+              selected_project: 'Website Development',
+              project_title: 'Priya Boutique Store',
+              project_description: 'Need modern responsive portfolio and inquiry form.',
+              expected_budget: 'Standard Business Budget',
+              created_at: '2026-12-17T04:30:00Z',
+            },
+          },
+        },
+        resOrder
+      );
+
+      expect(resOrder.state.statusCode).toBe(200);
+      expect(resOrder.state.body.saved).toBe(true);
+      expect(resOrder.state.body.adminEmailStatus).toBe('sent');
+      expect(dbPatchedStatus).toBe('sent');
+      expect(resendPayload.to).toEqual(['technestdigitals1625@gmail.com']);
+      expect(resendPayload.to).not.toContain('priya@example.com');
+      expect(resendPayload.reply_to).toBe('priya@example.com');
+      expect(resendPayload.subject).toBe('New Project Order Received – TECHNEST');
+      expect(resendPayload.html).toContain('TN-ORD-20261217-TEST');
+      expect(resendPayload.html).toContain('Priya Sharma');
+      expect(resendPayload.html).toContain('Standard Business Budget');
     } finally {
       process.env = origEnv;
       globalThis.fetch = origFetch;

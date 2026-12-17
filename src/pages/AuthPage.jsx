@@ -68,7 +68,9 @@ export default function AuthPage({ defaultMode = 'login' }) {
   const [successMsg, setSuccessMsg] = useState(
     isVerifiedRedirect
       ? 'Email verified successfully! You can now sign in with your email and password.'
-      : ''
+      : location.state?.passwordResetSuccess
+        ? 'Your password has been updated successfully. Please sign in with your new password.'
+        : ''
   );
   const submitLockRef = useRef(false);
   const processedOobRef = useRef('');
@@ -149,7 +151,7 @@ export default function AuthPage({ defaultMode = 'login' }) {
       submitLockRef.current = true;
       setIsSubmitting(true);
       try {
-        await requestPasswordReset(email, '/login');
+        await requestPasswordReset(email, '/reset-password');
         setSuccessMsg(
           `Password reset link sent to ${email.trim()}. Check your inbox (and spam folder) to choose a new password.`
         );

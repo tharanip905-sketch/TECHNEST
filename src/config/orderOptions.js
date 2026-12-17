@@ -25,6 +25,7 @@ export const ORDER_PROJECT_OPTIONS = [
 ];
 
 export const ORDER_STATUSES = [
+  'Pending',
   'Order Received',
   'Under Review',
   'Discussion Required',
@@ -33,6 +34,7 @@ export const ORDER_STATUSES = [
   'Project Confirmed',
   'In Progress',
   'Completed',
+  'Cancelled',
 ];
 
 export const ORDER_FEATURE_OPTIONS = [

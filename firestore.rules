@@ -67,7 +67,7 @@ service cloud.firestore {
     // Only verified admins can view, update, or delete customer orders.
     match /project_orders/{orderCode} {
       allow create: if request.resource.data.order_code == orderCode
-        && request.resource.data.order_status == 'Order Received'
+        && request.resource.data.order_status in ['Pending', 'Order Received']
         && request.resource.data.get('quotation_notes', '') == ''
         && request.resource.data.get('internal_notes', '') == ''
         && request.resource.data.get('admin_email_status', 'pending') == 'pending'

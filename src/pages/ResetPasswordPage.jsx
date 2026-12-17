@@ -12,7 +12,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { BRAND_CONFIG } from '../config/siteConfig';
-import { useAuth } from '../context/AuthContext';
+import { AUTHORIZED_ADMIN_EMAIL, useAuth } from '../context/AuthContext';
 import {
   getSupabaseRecoveryUser,
   isSupabaseAuthConfigured,
@@ -24,15 +24,36 @@ import {
 } from '../services/supabaseAuthRecovery';
 import { validateAdminResetEmail, validateNewPasswordPair } from '../utils/validation';
 
+const SUPABASE_ADMIN_EMAILS = [
+  AUTHORIZED_ADMIN_EMAIL,
+  'tharanip905@gmail.com',
+  'thiruvalluvar.cse@gmail.com',
+];
+
+function resolvePostResetPath(email = '', nextParam = '') {
+  if (nextParam === '/admin/login') return '/admin/login';
+  const normalized = String(email || '').trim().toLowerCase();
+  if (normalized && SUPABASE_ADMIN_EMAILS.includes(normalized)) {
+    return '/admin/login';
+  }
+  return '/login';
+}
+
 export default function ResetPasswordPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { completePasswordRecovery, requestPasswordReset, isFirebaseConfigured } = useAuth();
+  const {
+    completePasswordRecovery,
+    verifyPasswordResetActionCode,
+    requestPasswordReset,
+    isFirebaseConfigured,
+  } = useAuth();
 
   const [recoveryProvider, setRecoveryProvider] = useState('checking'); // 'checking' | 'supabase' | 'firebase' | 'request'
   const [supabaseAccessToken, setSupabaseAccessToken] = useState('');
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [firebaseOobCode, setFirebaseOobCode] = useState('');
+  const [redirectTarget, setRedirectTarget] = useState('/login');
 
   const [requestEmail, setRequestEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -55,6 +76,7 @@ export default function ResetPasswordPage() {
     const searchParams = new URLSearchParams(search);
     const fbMode = searchParams.get('mode') || '';
     const oobCode = searchParams.get('oobCode') || '';
+    const nextParam = searchParams.get('next') || '';
     const sb = parseSupabaseRecoveryParams(hash, search);
 
     if (sb.error || sb.errorDescription) {
@@ -68,9 +90,22 @@ export default function ResetPasswordPage() {
     }
 
     if (fbMode === 'resetPassword' && oobCode) {
-      setRecoveryProvider('firebase');
-      setFirebaseOobCode(oobCode);
-      setError('');
+      verifyPasswordResetActionCode(oobCode)
+        .then((email) => {
+          setRecoveryEmail(email || '');
+          setFirebaseOobCode(oobCode);
+          setRedirectTarget(resolvePostResetPath(email || '', nextParam));
+          setRecoveryProvider('firebase');
+          setError('');
+        })
+        .catch((err) => {
+          setRecoveryProvider('request');
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'This password reset link has expired or is invalid. Please request a new reset link.'
+          );
+        });
       return;
     }
 
@@ -78,8 +113,10 @@ export default function ResetPasswordPage() {
       try {
         if (sb.type === 'recovery' && sb.accessToken) {
           const user = await getSupabaseRecoveryUser(sb.accessToken);
+          const resolvedEmail = user?.email || '';
           setSupabaseAccessToken(sb.accessToken);
-          setRecoveryEmail(user?.email || '');
+          setRecoveryEmail(resolvedEmail);
+          setRedirectTarget(resolvePostResetPath(resolvedEmail, nextParam));
           setRecoveryProvider('supabase');
           // Remove access_token fragment from address bar after establishing recovery session
           if (typeof window !== 'undefined' && window.history?.replaceState) {
@@ -90,8 +127,10 @@ export default function ResetPasswordPage() {
 
         if (sb.type === 'recovery' && sb.tokenHash) {
           const verified = await verifySupabaseRecoveryTokenHash(sb.tokenHash);
+          const resolvedEmail = verified.user?.email || '';
           setSupabaseAccessToken(verified.accessToken);
-          setRecoveryEmail(verified.user?.email || '');
+          setRecoveryEmail(resolvedEmail);
+          setRedirectTarget(resolvePostResetPath(resolvedEmail, nextParam));
           setRecoveryProvider('supabase');
           if (typeof window !== 'undefined' && window.history?.replaceState) {
             window.history.replaceState(null, '', '/reset-password');
@@ -111,18 +150,18 @@ export default function ResetPasswordPage() {
     };
 
     establishSupabaseSession();
-  }, [location.search]);
+  }, [location.search, verifyPasswordResetActionCode]);
 
   useEffect(() => {
     if (!resetDone) return undefined;
     const timer = setTimeout(() => {
-      navigate('/admin/login', {
+      navigate(redirectTarget, {
         replace: true,
         state: { passwordResetSuccess: true },
       });
-    }, 1800);
+    }, 1600);
     return () => clearTimeout(timer);
-  }, [resetDone, navigate]);
+  }, [resetDone, navigate, redirectTarget]);
 
   const handleUpdatePassword = async (e) => {
     e.preventDefault();
@@ -145,13 +184,17 @@ export default function ResetPasswordPage() {
         setSupabaseAccessToken('');
         setResetDone(true);
         setSuccessMsg(
-          'Your password has been updated successfully! Redirecting to Admin Login...'
+          `Your password has been updated successfully! Redirecting to ${
+            redirectTarget === '/admin/login' ? 'Admin Login' : 'Sign In'
+          }...`
         );
       } else if (recoveryProvider === 'firebase') {
         await completePasswordRecovery(newPassword, firebaseOobCode);
         setResetDone(true);
         setSuccessMsg(
-          'Your password has been updated successfully! Redirecting to Admin Login...'
+          `Your password has been updated successfully! Redirecting to ${
+            redirectTarget === '/admin/login' ? 'Admin Login' : 'Sign In'
+          }...`
         );
       }
       setNewPassword('');
@@ -180,10 +223,10 @@ export default function ResetPasswordPage() {
     setSubmitting(true);
 
     try {
-      if (isSupabaseAuthConfigured()) {
-        await resetPasswordForEmail(requestEmail.trim());
-      } else if (isFirebaseConfigured) {
+      if (isFirebaseConfigured) {
         await requestPasswordReset(requestEmail.trim(), '/reset-password');
+      } else if (isSupabaseAuthConfigured()) {
+        await resetPasswordForEmail(requestEmail.trim());
       } else {
         throw new Error('Authentication backend is not configured yet.');
       }
@@ -271,13 +314,16 @@ export default function ResetPasswordPage() {
           {resetDone && (
             <div className="mt-6 flex flex-col gap-3">
               <Link
-                to="/admin/login"
+                to={redirectTarget}
                 className="neon-button w-full py-3 text-center text-sm font-bold"
               >
-                Go to Admin Login
+                {redirectTarget === '/admin/login' ? 'Go to Admin Login' : 'Go to Sign In'}
               </Link>
-              <Link to="/login" className="neon-outline-button w-full py-2.5 text-center text-xs">
-                Go to User Sign In
+              <Link
+                to={redirectTarget === '/admin/login' ? '/login' : '/admin/login'}
+                className="neon-outline-button w-full py-2.5 text-center text-xs"
+              >
+                {redirectTarget === '/admin/login' ? 'Go to User Sign In' : 'Go to Admin Login'}
               </Link>
             </div>
           )}

@@ -84,9 +84,28 @@ export async function invokeAiGateway({
   language = 'English',
   mode = '',
   action = 'text',
+  timeoutMs = 25_000,
 }) {
-  const payload = { channel, toolId, messages, prompt, language, mode, action };
+  const compactMessages = (Array.isArray(messages) ? messages : [])
+    .slice(-6)
+    .map((m) => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m?.content || '').trim(),
+    }))
+    .filter((m) => m.content.length > 0);
+
+  const payload = {
+    channel,
+    toolId,
+    messages: compactMessages,
+    prompt,
+    language,
+    mode,
+    action,
+  };
   const authHeader = await getOptionalAuthHeader();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const resp = await fetch('/api/ai-gateway', {
@@ -96,6 +115,7 @@ export async function invokeAiGateway({
         ...authHeader,
       },
       body: JSON.stringify(payload),
+      signal: controller.signal,
     });
 
     if (resp.status === 404) {
@@ -110,6 +130,12 @@ export async function invokeAiGateway({
     const data = await resp.json().catch(() => ({}));
     return parseAiGatewayPayload(resp, data);
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      return {
+        configured: true,
+        error: 'AI request timed out after 25s. Please try again with a concise prompt.',
+      };
+    }
     return {
       configured: false,
       requiredCredentials: ['GEMINI_API_KEY or OPENAI_API_KEY'],
@@ -118,6 +144,142 @@ export async function invokeAiGateway({
           ? `Unable to reach AI Gateway: ${err.message}`
           : 'Unexpected network error reaching AI Gateway.',
     };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function invokeAiGatewayStream({
+  channel = 'ai-tool',
+  toolId = '',
+  messages = [],
+  prompt = '',
+  language = 'English',
+  mode = '',
+  action = 'text',
+  onChunk,
+  timeoutMs = 25_000,
+}) {
+  const compactMessages = (Array.isArray(messages) ? messages : [])
+    .slice(-6)
+    .map((m) => ({
+      role: m?.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m?.content || '').trim(),
+    }))
+    .filter((m) => m.content.length > 0);
+
+  const payload = {
+    channel,
+    toolId,
+    messages: compactMessages,
+    prompt,
+    language,
+    mode,
+    action,
+    stream: true,
+  };
+  const authHeader = await getOptionalAuthHeader();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const resp = await fetch('/api/ai-gateway', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream, application/json',
+        ...authHeader,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    if (resp.status === 404) {
+      return {
+        configured: false,
+        requiredCredentials: ['GEMINI_API_KEY or OPENAI_API_KEY'],
+        error:
+          'AI Gateway endpoint (/api/ai-gateway) was not found on this server. Deploy to Vercel or run via Vercel Dev.',
+      };
+    }
+
+    const contentType = String(resp.headers?.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('text/event-stream') || !resp.body?.getReader) {
+      const data = await resp.json().catch(() => ({}));
+      return parseAiGatewayPayload(resp, data);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let fullContent = '';
+    let meta = { provider: 'Gemini', model: '', promptTokens: 0, completionTokens: 0 };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const rawJson = trimmed.slice(5).trim();
+        if (!rawJson) continue;
+        try {
+          const evt = JSON.parse(rawJson);
+          if (evt.error) {
+            return { configured: true, error: evt.error };
+          }
+          if (evt.chunk) {
+            fullContent += evt.chunk;
+            onChunk?.(evt.chunk, fullContent);
+          }
+          if (evt.done) {
+            meta = {
+              provider: evt.provider || 'Gemini',
+              model: evt.model || '',
+              promptTokens: evt.promptTokens || 0,
+              completionTokens: evt.completionTokens || 0,
+            };
+          }
+        } catch {
+          // ignore partial JSON frame
+        }
+      }
+    }
+
+    if (!fullContent.trim()) {
+      return {
+        configured: true,
+        error: 'The AI provider returned an empty response. Please try phrasing your question again.',
+      };
+    }
+
+    return {
+      configured: true,
+      ...meta,
+      content: fullContent.trim(),
+    };
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      return {
+        configured: true,
+        error: 'AI request timed out after 25s. Please try again with a concise prompt.',
+      };
+    }
+    return {
+      configured: false,
+      requiredCredentials: ['GEMINI_API_KEY or OPENAI_API_KEY'],
+      error:
+        err instanceof Error
+          ? `Unable to reach AI Gateway: ${err.message}`
+          : 'Unexpected network error reaching AI Gateway.',
+    };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

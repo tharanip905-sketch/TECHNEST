@@ -10,6 +10,10 @@ Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only
 Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Bakery Billing System, Agri Linkage, Responsive Product Pricing Cards, AI Voice Assistant.
 `;
 
+const UPSTREAM_TIMEOUT_MS = 22_000;
+const MAX_HISTORY_TURNS = 6;
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+
 function buildSystemInstruction({ language = 'English', toolId = '' }) {
   const langInstruction =
     language === 'Tamil'
@@ -40,6 +44,7 @@ function buildSystemInstruction({ language = 'English', toolId = '' }) {
 
 function normalizeMessages(rawMessages, fallbackPrompt) {
   const cleaned = (Array.isArray(rawMessages) ? rawMessages : [])
+    .slice(-MAX_HISTORY_TURNS)
     .map((m) => ({
       role: m?.role === 'assistant' ? 'assistant' : 'user',
       content: String(m?.content || '').trim(),
@@ -66,17 +71,22 @@ function normalizeMessages(rawMessages, fallbackPrompt) {
   return merged;
 }
 
+function fetchWithTimeout(url, options = {}, timeoutMs = UPSTREAM_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 async function callGeminiText(apiKey, systemInstruction, messages) {
   const contents = messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: String(m.content || '') }],
   }));
 
-  const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash'];
   let lastError = 'Gemini request failed.';
 
-  for (const modelName of modelsToTry) {
-    const resp = await fetch(
+  for (const modelName of GEMINI_MODELS) {
+    const resp = await fetchWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
         apiKey
       )}`,
@@ -121,8 +131,113 @@ async function callGeminiText(apiKey, systemInstruction, messages) {
   throw new Error(lastError);
 }
 
+async function streamGeminiSse({ apiKey, systemInstruction, messages, res }) {
+  const contents = messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: String(m.content || '') }],
+  }));
+
+  let upstreamResp = null;
+  let activeModel = GEMINI_MODELS[0];
+  let lastError = 'Gemini streaming request failed.';
+
+  for (const modelName of GEMINI_MODELS) {
+    activeModel = modelName;
+    const candidate = await fetchWithTimeout(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
+        apiKey
+      )}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents,
+        }),
+      }
+    );
+
+    if (candidate.ok && candidate.body) {
+      upstreamResp = candidate;
+      break;
+    }
+
+    const errData = await candidate.json().catch(() => ({}));
+    lastError = errData?.error?.message || `Gemini API error (${candidate.status})`;
+    if (candidate.status === 404 || candidate.status === 400) continue;
+    throw new Error(lastError);
+  }
+
+  if (!upstreamResp) {
+    throw new Error(lastError);
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+
+  const writeSse = (obj) => {
+    res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  };
+
+  const reader = upstreamResp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let emittedText = false;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const rawJson = trimmed.slice(5).trim();
+      if (!rawJson || rawJson === '[DONE]') continue;
+
+      try {
+        const parsed = JSON.parse(rawJson);
+        const chunk =
+          parsed?.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text)
+            .filter(Boolean)
+            .join('') || '';
+        if (chunk) {
+          emittedText = true;
+          writeSse({ chunk });
+        }
+        if (parsed?.usageMetadata) {
+          promptTokens = Number(parsed.usageMetadata.promptTokenCount || promptTokens);
+          completionTokens = Number(parsed.usageMetadata.candidatesTokenCount || completionTokens);
+        }
+      } catch {
+        // Ignore partial keepalive SSE chunks
+      }
+    }
+  }
+
+  if (!emittedText) {
+    writeSse({ error: 'The AI provider returned an empty stream.' });
+  } else {
+    writeSse({
+      done: true,
+      provider: 'Gemini',
+      model: activeModel,
+      promptTokens,
+      completionTokens,
+    });
+  }
+  res.end();
+}
+
 async function callOpenAIText(apiKey, systemInstruction, messages) {
-  const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+  const resp = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -158,7 +273,7 @@ async function callOpenAIText(apiKey, systemInstruction, messages) {
 }
 
 async function callOpenAIImage(apiKey, prompt) {
-  const resp = await fetch('https://api.openai.com/v1/images/generations', {
+  const resp = await fetchWithTimeout('https://api.openai.com/v1/images/generations', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -211,6 +326,7 @@ export default async function handler(req, res) {
       prompt = '',
       language = 'English',
       action = 'text',
+      stream = false,
     } = body;
 
     const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
@@ -250,15 +366,39 @@ export default async function handler(req, res) {
     }
 
     const systemInstruction = buildSystemInstruction({ language, toolId });
+
+    if (stream && geminiKey) {
+      await streamGeminiSse({
+        apiKey: geminiKey,
+        systemInstruction,
+        messages: normalizedMessages,
+        res,
+      });
+      return;
+    }
+
     const result = geminiKey
       ? await callGeminiText(geminiKey, systemInstruction, normalizedMessages)
       : await callOpenAIText(openaiKey, systemInstruction, normalizedMessages);
 
     return res.status(200).json({ configured: true, ...result });
   } catch (err) {
+    const message =
+      err?.name === 'AbortError'
+        ? 'AI response timed out. Please try a shorter question or try again.'
+        : err instanceof Error
+          ? err.message
+          : 'Unexpected server error in AI Gateway.';
+
+    if (res.headersSent) {
+      res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+      res.end();
+      return;
+    }
+
     return res.status(500).json({
       configured: true,
-      error: err instanceof Error ? err.message : 'Unexpected server error in AI Gateway.',
+      error: message,
     });
   }
 }

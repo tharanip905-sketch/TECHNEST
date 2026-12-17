@@ -19,7 +19,7 @@ import {
   fetchChatHistory,
   saveChatMessage,
   clearChatHistory,
-  invokeAiGateway,
+  invokeAiGatewayStream,
   speakAiVoice,
   stopAiVoice,
 } from '../services/aiPlatformService';
@@ -43,9 +43,11 @@ export default function FloatingVoiceAssistant() {
   const [speaking, setSpeaking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [streamingReply, setStreamingReply] = useState('');
   const [micError, setMicError] = useState('');
   const [configNotice, setConfigNotice] = useState('');
 
+  const inFlightRef = useRef(false);
   const recognitionRef = useRef(null);
   const chatEndRef = useRef(null);
 
@@ -70,7 +72,7 @@ export default function FloatingVoiceAssistant() {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, open]);
+  }, [messages, open, streamingReply]);
 
   useEffect(() => {
     return () => {
@@ -86,12 +88,14 @@ export default function FloatingVoiceAssistant() {
 
   const sendMessage = async (rawText) => {
     const text = (rawText || '').trim();
-    if (!text || loading) return;
+    if (!text || loading || inFlightRef.current) return;
 
+    inFlightRef.current = true;
     // Interrupt any active speech when user sends a new prompt
     handleStopVoice();
     setConfigNotice('');
     setMicError('');
+    setStreamingReply('');
 
     const userMsg = { id: `u-${Date.now()}`, role: 'user', content: text, language };
     const updatedMessages = [...messages, userMsg];
@@ -103,13 +107,18 @@ export default function FloatingVoiceAssistant() {
       saveChatMessage({ userId: user.id, channel: 'voice-assistant', language, role: 'user', content: text });
     }
 
-    const res = await invokeAiGateway({
+    const res = await invokeAiGatewayStream({
       channel: 'voice-assistant',
       language,
-      messages: updatedMessages.slice(-10).map((m) => ({ role: m.role, content: m.content })),
+      messages: updatedMessages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+      onChunk: (_delta, partial) => {
+        setStreamingReply(partial);
+      },
     });
 
+    inFlightRef.current = false;
     setLoading(false);
+    setStreamingReply('');
 
     if (!res.configured) {
       const missingText = res.requiredCredentials?.join(', ') || 'GEMINI_API_KEY or OPENAI_API_KEY';
@@ -377,7 +386,18 @@ export default function FloatingVoiceAssistant() {
               </div>
             ))}
 
-            {loading && (
+            {streamingReply && (
+              <div className="flex justify-start">
+                <div className="max-w-[85%] rounded-2xl border border-cyan-500/25 bg-[#061024] px-3.5 py-2.5 leading-relaxed text-slate-100">
+                  <p className="whitespace-pre-wrap">
+                    {streamingReply}
+                    <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse bg-cyan-400 align-middle" />
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {loading && !streamingReply && (
               <div className="flex items-center gap-2 text-cyan-300">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span className="font-mono text-[11px]">Thinking...</span>

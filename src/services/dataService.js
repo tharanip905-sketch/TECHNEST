@@ -134,45 +134,78 @@ export async function uploadOrderAttachment(file, orderCode) {
 
 async function triggerOrderEmailNotification(
   orderCode,
-  { mode = 'initial', forceRetry = false } = {}
+  { mode = 'initial', forceRetry = false, order = null } = {}
 ) {
-  if (!isFirebaseConfigured || !functionsBaseUrl) {
-    return {
-      adminEmailStatus: 'not_configured',
-      customerEmailStatus: 'not_configured',
-      reason: 'Firebase Cloud Functions endpoint is not configured.',
-    };
-  }
+  const payload = { orderCode, mode, forceRetry, ...(order ? { order } : {}) };
 
+  // 1. Primary path: Vercel Serverless Function (/api/order-notification) using RESEND_API_KEY + Supabase
   try {
-    const headers = await getFirebaseBearerHeaders();
-    const resp = await fetch(`${functionsBaseUrl}/sendOrderNotification`, {
+    const apiResp = await fetch('/api/order-notification', {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ orderCode, mode, forceRetry }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
-    const data = await resp.json().catch(() => ({}));
 
-    if (!resp.ok) {
+    if (apiResp.status !== 404) {
+      const apiData = await apiResp.json().catch(() => ({}));
+      if (!apiResp.ok) {
+        return {
+          adminEmailStatus: 'failed',
+          customerEmailStatus: apiData?.customerEmailStatus || 'admin_only',
+          reason: apiData?.reason || `Order notification service returned HTTP ${apiResp.status}.`,
+        };
+      }
       return {
-        adminEmailStatus: 'failed',
-        customerEmailStatus: 'failed',
-        reason: data?.reason || `Email service returned HTTP ${resp.status}.`,
+        adminEmailStatus: apiData?.adminEmailStatus || 'pending',
+        customerEmailStatus: apiData?.customerEmailStatus || 'admin_only',
+        reason: apiData?.reason || '',
       };
     }
-
-    return {
-      adminEmailStatus: data?.adminEmailStatus || 'pending',
-      customerEmailStatus: data?.customerEmailStatus || 'pending',
-      reason: data?.reason || '',
-    };
-  } catch (err) {
-    return {
-      adminEmailStatus: 'failed',
-      customerEmailStatus: 'failed',
-      reason: err instanceof Error ? err.message : 'Unable to reach Firebase email notification function.',
-    };
+  } catch {
+    // Fall through to Supabase Edge Function when running without Vercel /api
   }
+
+  // 2. Fallback for local Vite dev (`npm run dev`): Supabase Edge Function
+  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (supabaseUrl && supabaseAnonKey && !supabaseUrl.includes('your-project-id')) {
+    try {
+      const resp = await fetch(`${supabaseUrl}/functions/v1/send-order-notification`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
+        body: JSON.stringify({ orderCode, mode, forceRetry }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return {
+          adminEmailStatus: 'failed',
+          customerEmailStatus: 'admin_only',
+          reason: data?.reason || `Email service returned HTTP ${resp.status}.`,
+        };
+      }
+      return {
+        adminEmailStatus: data?.adminEmailStatus || 'pending',
+        customerEmailStatus: data?.customerEmailStatus || 'admin_only',
+        reason: data?.reason || '',
+      };
+    } catch (err) {
+      return {
+        adminEmailStatus: 'failed',
+        customerEmailStatus: 'admin_only',
+        reason: err instanceof Error ? err.message : 'Unable to reach order email service.',
+      };
+    }
+  }
+
+  return {
+    adminEmailStatus: 'not_configured',
+    customerEmailStatus: 'admin_only',
+    reason: 'Order email notification endpoint is not reachable.',
+  };
 }
 
 export async function submitContactMessage({
@@ -287,7 +320,7 @@ export async function submitProjectOrder(formData, files = [], providedOrderCode
     expected_budget: (formData.expected_budget || '').trim(),
     preferred_completion_date: (formData.preferred_completion_date || '').trim(),
     additional_requirements: (formData.additional_requirements || '').trim(),
-    order_status: 'Order Received',
+    order_status: 'Pending',
     quotation_notes: '',
     internal_notes: '',
     admin_email_status: 'pending',
@@ -309,7 +342,10 @@ export async function submitProjectOrder(formData, files = [], providedOrderCode
     throw new Error(err?.message || 'Unable to save project order to Cloud Firestore.');
   }
 
-  const emailResult = await triggerOrderEmailNotification(orderCode, { mode: 'initial' });
+  const emailResult = await triggerOrderEmailNotification(orderCode, {
+    mode: 'initial',
+    order: payload,
+  });
 
   return {
     orderCode,
@@ -463,17 +499,37 @@ export async function updateProjectOrder(id, { order_status, quotation_notes, in
   };
 
   await updateDoc(doc(db, 'project_orders', id), patch);
+  fetch('/api/order-notification', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderCode: id, mode: 'sync_status', ...patch }),
+  }).catch(() => {});
   return { id, ...patch };
 }
 
-export async function sendOrderStatusUpdateEmail(orderCode) {
+export async function updateProjectOrderEmailMeta(
+  id,
+  { adminEmailStatus, customerEmailStatus, emailReason = '' }
+) {
   requireFirebase();
-  return triggerOrderEmailNotification(orderCode, { mode: 'status_update', forceRetry: true });
+  const patch = {
+    ...(adminEmailStatus ? { admin_email_status: adminEmailStatus } : {}),
+    ...(customerEmailStatus ? { customer_email_status: customerEmailStatus } : {}),
+    email_error: String(emailReason || '').trim(),
+    updated_at: new Date().toISOString(),
+  };
+  await updateDoc(doc(db, 'project_orders', id), patch).catch(() => {});
+  return patch;
 }
 
-export async function retryInitialOrderEmails(orderCode) {
+export async function sendOrderStatusUpdateEmail(orderCode, order = null) {
   requireFirebase();
-  return triggerOrderEmailNotification(orderCode, { mode: 'initial', forceRetry: true });
+  return triggerOrderEmailNotification(orderCode, { mode: 'status_update', forceRetry: true, order });
+}
+
+export async function retryInitialOrderEmails(orderCode, order = null) {
+  requireFirebase();
+  return triggerOrderEmailNotification(orderCode, { mode: 'initial', forceRetry: true, order });
 }
 
 export async function deleteProjectOrder(id) {
