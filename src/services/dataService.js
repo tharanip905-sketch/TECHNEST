@@ -320,7 +320,7 @@ export async function submitProjectOrder(formData, files = [], providedOrderCode
     expected_budget: (formData.expected_budget || '').trim(),
     preferred_completion_date: (formData.preferred_completion_date || '').trim(),
     additional_requirements: (formData.additional_requirements || '').trim(),
-    order_status: 'Pending',
+    order_status: 'Order Received',
     quotation_notes: '',
     internal_notes: '',
     admin_email_status: 'pending',
