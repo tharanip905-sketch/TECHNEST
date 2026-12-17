@@ -10,9 +10,21 @@ Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only
 Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Bakery Billing System, Agri Linkage, Responsive Product Pricing Cards, AI Voice Assistant.
 `;
 
-const UPSTREAM_TIMEOUT_MS = 22_000;
+const UPSTREAM_TIMEOUT_MS = 24_000;
 const MAX_HISTORY_TURNS = 6;
 const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+
+function buildGeminiRequestBody({ systemInstruction, contents, channel, disableThinking }) {
+  return {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents,
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: channel === 'voice-assistant' ? 420 : 900,
+      ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+    },
+  };
+}
 
 function buildSystemInstruction({ language = 'English', toolId = '' }) {
   const langInstruction =
@@ -77,7 +89,7 @@ function fetchWithTimeout(url, options = {}, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
 }
 
-async function callGeminiText(apiKey, systemInstruction, messages) {
+async function callGeminiText(apiKey, systemInstruction, messages, channel = 'ai-tool') {
   const contents = messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: String(m.content || '') }],
@@ -86,52 +98,54 @@ async function callGeminiText(apiKey, systemInstruction, messages) {
   let lastError = 'Gemini request failed.';
 
   for (const modelName of GEMINI_MODELS) {
-    const resp = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-        }),
+    for (const disableThinking of [true, false]) {
+      const resp = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
+          apiKey
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            buildGeminiRequestBody({ systemInstruction, contents, channel, disableThinking })
+          ),
+        }
+      );
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        lastError = data?.error?.message || `Gemini API error (${resp.status})`;
+        if (resp.status === 400 && disableThinking) continue;
+        if (resp.status === 404 || resp.status === 400) break;
+        throw new Error(lastError);
       }
-    );
 
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      lastError = data?.error?.message || `Gemini API error (${resp.status})`;
-      if (resp.status === 404 || resp.status === 400) continue;
-      throw new Error(lastError);
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text)
+          .filter(Boolean)
+          .join('\n') || '';
+
+      if (!text.trim()) {
+        lastError = `${modelName} returned an empty response.`;
+        break;
+      }
+
+      const usage = data?.usageMetadata || {};
+      return {
+        model: modelName,
+        provider: 'Gemini',
+        content: text.trim(),
+        promptTokens: Number(usage.promptTokenCount || 0),
+        completionTokens: Number(usage.candidatesTokenCount || 0),
+      };
     }
-
-    const text =
-      data?.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text)
-        .filter(Boolean)
-        .join('\n') || '';
-
-    if (!text.trim()) {
-      lastError = `${modelName} returned an empty response.`;
-      continue;
-    }
-
-    const usage = data?.usageMetadata || {};
-    return {
-      model: modelName,
-      provider: 'Gemini',
-      content: text.trim(),
-      promptTokens: Number(usage.promptTokenCount || 0),
-      completionTokens: Number(usage.candidatesTokenCount || 0),
-    };
   }
 
   throw new Error(lastError);
 }
 
-async function streamGeminiSse({ apiKey, systemInstruction, messages, res }) {
+async function streamGeminiSse({ apiKey, systemInstruction, messages, channel = 'ai-tool', res }) {
   const contents = messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: String(m.content || '') }],
@@ -143,29 +157,32 @@ async function streamGeminiSse({ apiKey, systemInstruction, messages, res }) {
 
   for (const modelName of GEMINI_MODELS) {
     activeModel = modelName;
-    const candidate = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
-        apiKey
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-        }),
+    for (const disableThinking of [true, false]) {
+      const candidate = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
+          apiKey
+        )}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            buildGeminiRequestBody({ systemInstruction, contents, channel, disableThinking })
+          ),
+        }
+      );
+
+      if (candidate.ok && candidate.body) {
+        upstreamResp = candidate;
+        break;
       }
-    );
 
-    if (candidate.ok && candidate.body) {
-      upstreamResp = candidate;
-      break;
+      const errData = await candidate.json().catch(() => ({}));
+      lastError = errData?.error?.message || `Gemini API error (${candidate.status})`;
+      if (candidate.status === 400 && disableThinking) continue;
+      if (candidate.status === 404 || candidate.status === 400) break;
+      throw new Error(lastError);
     }
-
-    const errData = await candidate.json().catch(() => ({}));
-    lastError = errData?.error?.message || `Gemini API error (${candidate.status})`;
-    if (candidate.status === 404 || candidate.status === 400) continue;
-    throw new Error(lastError);
+    if (upstreamResp) break;
   }
 
   if (!upstreamResp) {
@@ -321,6 +338,7 @@ export default async function handler(req, res) {
 
     const body = await readJsonBody(req);
     const {
+      channel = 'ai-tool',
       toolId = '',
       messages = [],
       prompt = '',
@@ -372,13 +390,14 @@ export default async function handler(req, res) {
         apiKey: geminiKey,
         systemInstruction,
         messages: normalizedMessages,
+        channel,
         res,
       });
       return;
     }
 
     const result = geminiKey
-      ? await callGeminiText(geminiKey, systemInstruction, normalizedMessages)
+      ? await callGeminiText(geminiKey, systemInstruction, normalizedMessages, channel)
       : await callOpenAIText(openaiKey, systemInstruction, normalizedMessages);
 
     return res.status(200).json({ configured: true, ...result });
