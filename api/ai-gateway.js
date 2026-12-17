@@ -10,18 +10,24 @@ Pricing Policy: TECHNEST does NOT quote fixed prices upfront. Budget inputs only
 Projects Catalog: E-Commerce Website, Weather IQ – Live Weather Dashboard, Day Spark, Calculator App, Profile Card App, Quiz App, Portfolio App, Surprise Wishes, Student Attendance Management System, Bakery Billing System, Agri Linkage, Responsive Product Pricing Cards, AI Voice Assistant.
 `;
 
-const UPSTREAM_TIMEOUT_MS = 24_000;
+const UPSTREAM_TIMEOUT_MS = 12_000;
 const MAX_HISTORY_TURNS = 6;
-const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+const GEMINI_MODELS = [
+  'gemini-2.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-3.8-flash',
+];
 
-function buildGeminiRequestBody({ systemInstruction, contents, channel, disableThinking }) {
+function buildGeminiRequestBody({ systemInstruction, contents, channel, modelName }) {
+  const isGemini25 = modelName.startsWith('gemini-2.5');
   return {
     systemInstruction: { parts: [{ text: systemInstruction }] },
     contents,
     generationConfig: {
       temperature: 0.7,
       maxOutputTokens: channel === 'voice-assistant' ? 420 : 900,
-      ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      ...(isGemini25 ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
 }
@@ -98,7 +104,7 @@ async function callGeminiText(apiKey, systemInstruction, messages, channel = 'ai
   let lastError = 'Gemini request failed.';
 
   for (const modelName of GEMINI_MODELS) {
-    for (const disableThinking of [true, false]) {
+    try {
       const resp = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
           apiKey
@@ -107,7 +113,7 @@ async function callGeminiText(apiKey, systemInstruction, messages, channel = 'ai
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
-            buildGeminiRequestBody({ systemInstruction, contents, channel, disableThinking })
+            buildGeminiRequestBody({ systemInstruction, contents, channel, modelName })
           ),
         }
       );
@@ -115,8 +121,9 @@ async function callGeminiText(apiKey, systemInstruction, messages, channel = 'ai
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         lastError = data?.error?.message || `Gemini API error (${resp.status})`;
-        if (resp.status === 400 && disableThinking) continue;
-        if (resp.status === 404 || resp.status === 400) break;
+        if (resp.status === 404 || resp.status === 400 || resp.status === 429 || resp.status >= 500) {
+          continue;
+        }
         throw new Error(lastError);
       }
 
@@ -128,7 +135,7 @@ async function callGeminiText(apiKey, systemInstruction, messages, channel = 'ai
 
       if (!text.trim()) {
         lastError = `${modelName} returned an empty response.`;
-        break;
+        continue;
       }
 
       const usage = data?.usageMetadata || {};
@@ -139,6 +146,12 @@ async function callGeminiText(apiKey, systemInstruction, messages, channel = 'ai
         promptTokens: Number(usage.promptTokenCount || 0),
         completionTokens: Number(usage.candidatesTokenCount || 0),
       };
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        lastError = `${modelName} timed out.`;
+        continue;
+      }
+      throw err;
     }
   }
 
@@ -157,7 +170,7 @@ async function streamGeminiSse({ apiKey, systemInstruction, messages, channel = 
 
   for (const modelName of GEMINI_MODELS) {
     activeModel = modelName;
-    for (const disableThinking of [true, false]) {
+    try {
       const candidate = await fetchWithTimeout(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
           apiKey
@@ -166,7 +179,7 @@ async function streamGeminiSse({ apiKey, systemInstruction, messages, channel = 
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
-            buildGeminiRequestBody({ systemInstruction, contents, channel, disableThinking })
+            buildGeminiRequestBody({ systemInstruction, contents, channel, modelName })
           ),
         }
       );
@@ -178,11 +191,17 @@ async function streamGeminiSse({ apiKey, systemInstruction, messages, channel = 
 
       const errData = await candidate.json().catch(() => ({}));
       lastError = errData?.error?.message || `Gemini API error (${candidate.status})`;
-      if (candidate.status === 400 && disableThinking) continue;
-      if (candidate.status === 404 || candidate.status === 400) break;
+      if (candidate.status === 404 || candidate.status === 400 || candidate.status === 429 || candidate.status >= 500) {
+        continue;
+      }
       throw new Error(lastError);
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        lastError = `${modelName} timed out.`;
+        continue;
+      }
+      throw err;
     }
-    if (upstreamResp) break;
   }
 
   if (!upstreamResp) {
@@ -192,6 +211,9 @@ async function streamGeminiSse({ apiKey, systemInstruction, messages, channel = 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  if (typeof res.flushHeaders === 'function') {
+    res.flushHeaders();
+  }
 
   const writeSse = (obj) => {
     res.write(`data: ${JSON.stringify(obj)}\n\n`);
@@ -320,32 +342,8 @@ async function callOpenAIImage(apiKey, prompt) {
 }
 
 export default async function handler(req, res) {
-  if (req.method === 'GET') {
-    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
-    if (!geminiKey) {
-      return res.status(200).json({ configured: false, models: [] });
-    }
-    try {
-      const resp = await fetchWithTimeout(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(geminiKey)}`,
-        {},
-        10_000
-      );
-      const data = await resp.json().catch(() => ({}));
-      const models = Array.isArray(data?.models)
-        ? data.models
-            .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-            .map((m) => m.name)
-            .slice(0, 25)
-        : [];
-      return res.status(200).json({ configured: true, status: resp.status, models });
-    } catch (err) {
-      return res.status(500).json({ configured: true, error: err?.message || 'Probe failed' });
-    }
-  }
-
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
+    res.setHeader('Allow', 'POST');
     return res.status(405).json({ configured: false, error: 'Method not allowed.' });
   }
 
